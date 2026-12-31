@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { buildIndex } from '../build-index.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
@@ -40,6 +39,18 @@ function makeEl(tag, { id = '', classes = [], attrs = {}, text = '', children = 
     parentElement: null,
     children: [],
     childNodes: [],
+    compareDocumentPosition(other) {
+      const order = [];
+      let root = this;
+      while (root.parentElement) root = root.parentElement;
+      const visit = (node) => { order.push(node); node.children.forEach(visit); };
+      visit(root);
+      return order.indexOf(other) > order.indexOf(this) ? 4 : 2;
+    },
+    contains(other) {
+      for (let cur = other; cur; cur = cur.parentElement) if (cur === this) return true;
+      return false;
+    },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     matches(sel) {
       return sel.split(',').some((part) => {
@@ -102,7 +113,6 @@ function makeEl(tag, { id = '', classes = [], attrs = {}, text = '', children = 
 }
 
 test('build-index.mjs allows artifacts/review.js, injects it in index.html, and enforces it on artifacts', () => {
-  // Intent: LEH-5 build contract + captain standing rule to enforce contracts in code.
   const out = execFileSync(process.execPath, [join(repoRoot, 'build-index.mjs')], { encoding: 'utf8' });
   assert.equal(out, '');
   const indexHtml = readFileSync(join(repoRoot, 'artifacts/index.html'), 'utf8');
@@ -116,25 +126,23 @@ test('build-index.mjs allows artifacts/review.js, injects it in index.html, and 
       join(tmp, 'missing-script/index.html'),
       '<!DOCTYPE html><html><head><title>Test</title><meta name="description" content="Desc"></head><body><p>Hi</p></body></html>'
     );
-    assert.throws(
-      () => buildIndex(tmp),
-      /artifacts\/missing-script: index\.html must include <script src="\/review\.js" defer><\/script>/
-    );
+    const build = () => spawnSync(process.execPath, [join(repoRoot, 'build-index.mjs'), tmp], { encoding: 'utf8' });
+    const rejected = build();
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /artifacts\/missing-script: index\.html must include <script src="\/review\.js" defer><\/script>/);
 
     writeFileSync(
       join(tmp, 'missing-script/index.html'),
       '<!DOCTYPE html><html><head><title>Test</title><meta name="description" content="Desc"></head><body><p>Hi</p><script src="/review.js" defer></script></body></html>'
     );
-    const built = buildIndex(tmp);
-    assert.equal(built.length, 1);
-    assert.equal(built[0].slug, 'missing-script');
+    assert.equal(build().status, 0);
+    assert.match(readFileSync(join(tmp, 'index.html'), 'utf8'), /<a href="\.\/missing-script\/">/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test('review.js normalizes pathname across #ch hashes and maps routes to repo files', () => {
-  // Intent: captain ask for copy/paste friendly Markdown with repo path and single bucket across #ch navigation.
   const core = loadReviewCore();
   assert.equal(core.normalizePathname('/game-dev-mental-model/index.html#ch2'), '/game-dev-mental-model/');
   assert.equal(core.normalizePathname('/game-dev-mental-model#ch7'), '/game-dev-mental-model/');
@@ -145,7 +153,6 @@ test('review.js normalizes pathname across #ch hashes and maps routes to repo fi
 });
 
 test('review.js snaps SVG primitives to #frame-lanes and preserves spaces across child spans', () => {
-  // Intent: captain ask to quote specific visual components cleanly instead of raw SVG primitives.
   const core = loadReviewCore();
   const rect = makeEl('rect');
   const svg = makeEl('svg', {
@@ -169,7 +176,6 @@ test('review.js snaps SVG primitives to #frame-lanes and preserves spaces across
 });
 
 test('review.js captures active tabs, FPS pills, slider values, and formats agent Markdown', () => {
-  // Intent: captain ask for precise component, quote, active view, and Markdown copy output.
   const core = loadReviewCore();
   const cpuOut = makeEl('output', { id: 'cpu-out', text: '11.0 ms' });
   const cpuIn = makeEl('input', { id: 'cpu-ms', attrs: { type: 'range' }, value: '11' });
@@ -230,7 +236,7 @@ test('review.js captures active tabs, FPS pills, slider values, and formats agen
     },
   ], {
     pathname: '/game-dev-mental-model/#ch3',
-    href: 'https://learning-harness.shawnwlin.workers.dev/game-dev-mental-model/',
+    href: 'https://example.com/game-dev-mental-model/',
   });
 
   assert.match(md, /# Page review: \/game-dev-mental-model\/ \(2 notes\)/);
@@ -243,7 +249,6 @@ test('review.js captures active tabs, FPS pills, slider values, and formats agen
 });
 
 test('review.js hides pins on inactive tabs and widens selection via Parent', () => {
-  // Intent: LEH-5 active-view pin hiding and Parent container widening.
   const core = loadReviewCore();
   const row = makeEl('div', { classes: ['hb-row'], text: 'Complete content 21/30' });
   const card = makeEl('div', { classes: ['schematic-card'], children: [row] });
@@ -268,4 +273,66 @@ test('review.js hides pins on inactive tabs and widens selection via Parent', ()
     view: { sectionId: 'ch7', triggers: ['GameDevBench'] },
   };
   assert.equal(core.isNoteVisibleInCurrentView(gamedevNote, fakeDoc), row);
+});
+
+// A Range over one element's text, addressed by character offset.
+const textDoc = {
+  createRange() {
+    let text = '';
+    let start = 0;
+    let end = 0;
+    return {
+      selectNodeContents(node) { text = node.textContent; start = 0; end = text.length; },
+      setStart(_node, offset) { start = offset; },
+      setEnd(_node, offset) { end = offset; },
+      toString: () => text.slice(start, end),
+    };
+  },
+};
+
+test('a repeated phrase is quoted with the context of the occurrence that was selected', () => {
+  const core = loadReviewCore();
+  const sentence = 'The CPU decides what is in the frame and the GPU draws it. While the GPU draws one frame, the CPU prepares the next.';
+  const paragraph = makeEl('p', { text: sentence });
+  const at = sentence.lastIndexOf('the GPU draws');
+  const quoted = core.extractTextQuote({
+    isCollapsed: false,
+    toString: () => 'the GPU draws',
+    getRangeAt: () => ({ commonAncestorContainer: paragraph, startContainer: paragraph, startOffset: at, endContainer: paragraph, endOffset: at + 13 }),
+  }, textDoc);
+  assert.equal(quoted.prefix, 'e frame and the GPU draws it. While ');
+  assert.equal(quoted.suffix, ' one frame, the CPU prepares the nex');
+});
+
+test('a pick on the second flip card is headed with that card', () => {
+  const core = loadReviewCore();
+  const card = (title, body) => makeEl('div', {
+    classes: ['flip-card'],
+    children: [makeEl('h4', { text: title }), makeEl('p', { text: body })],
+  });
+  const second = card('Mesh-vs-Mesh Collision', 'Simple Capsule, Sphere, Box primitives.');
+  const grid = makeEl('div', { children: [card('Dynamic Global Illumination', 'Baked Lightmaps.'), second] });
+  makeEl('section', { id: 'ch3', children: [grid] });
+
+  assert.equal(core.captureViewState(second).subheading, 'Mesh-vs-Mesh Collision');
+  assert.equal(core.captureViewState(second.children[1]).subheading, 'Mesh-vs-Mesh Collision');
+});
+
+test('a note on a picture names its image file and alt text, and keeps comment lines', () => {
+  const core = loadReviewCore();
+  const img = makeEl('img', { attrs: { src: 'img/ch3-proxy.jpg', alt: 'The same warrior wrapped in simple green collision shapes.' } });
+  const figure = makeEl('div', { classes: ['fig-frame'], children: [img] });
+  const fields = core.describeTarget(figure);
+  const md = core.formatMarkdown([{ ...fields, comment: 'Two things:\n- enlarge the shield' }], { pathname: '/' });
+  assert.match(md, /- Label: "The same warrior wrapped in simple green collision shapes\."\n- Image: `img\/ch3-proxy\.jpg`/);
+  assert.match(md, /- Comment: Two things:\n  - enlarge the shield/);
+});
+
+test('list items, slider labels and tab buttons can be picked on their own', () => {
+  const core = loadReviewCore();
+  for (const tag of ['li', 'label', 'button']) {
+    const el = makeEl(tag);
+    makeEl('div', { classes: ['schematic-card'], children: [el] });
+    assert.equal(core.snapToSemanticTarget(el).target, el);
+  }
 });

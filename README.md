@@ -40,6 +40,8 @@ node build-index.mjs && python3 -m http.server 8123 --directory artifacts
 
 The build writes `artifacts/index.html`, which git ignores. It needs Node 22 or later.
 
+The tests in `tests/` cover the build rule and review mode. Nothing runs them automatically: `node --test tests/review.test.mjs`.
+
 ## Deployment
 
 Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy`. `wrangler.jsonc` sets the build command, the published directory and the not-found page, so the dashboard needs no build command.

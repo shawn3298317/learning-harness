@@ -10,22 +10,23 @@
     'text', 'tspan', 'g', 'use', 'defs', 'clippath', 'marker',
   ]);
 
-  const SEMANTIC_SELECTORS = [
-    '[data-review-component]',
-    'figure',
-    '.fig-frame',
-    '.hb-row',
-    '.flip-card',
-    '.stage-card',
-    '.own-view',
-    '.schematic-subcard',
-    'table',
-    'tr',
-    'blockquote',
-    'p',
+  // In priority order: a stage card is also a subcard.
+  const CLASS_KINDS = {
+    'hb-row': 'bar-chart row',
+    'fig-frame': 'figure',
+    'flip-card': 'flip card',
+    'stage-card': 'stage card',
+    'own-view': 'callout',
+    'schematic-subcard': 'subcard',
+    'schematic-card': 'card',
+  };
+  const TAG_KINDS = { figure: 'figure', img: 'image', table: 'table', tr: 'table row', blockquote: 'quote block' };
+  const SEMANTIC_SELECTOR = [
+    ...Object.keys(CLASS_KINDS).map((c) => `.${c}`),
+    'figure', 'table', 'tr', 'blockquote', 'p', 'li', 'label', 'button',
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-    '.schematic-card',
-  ];
+  ].join(', ');
+  const SELECTOR_CLASSES = [...Object.keys(CLASS_KINDS), 'fig-warn', 'prose-v1', 'two-col', 'fig-stage', 'v1-note'];
 
   const ACTIVE_PILL_RE = /\b(pill-(?:cyan|amber|emerald|purple|sky|blue)|bg-(?:sky|cyan|amber)-|border-(?:sky|cyan|amber)-)/;
 
@@ -78,17 +79,8 @@
     if (!el || el.nodeType !== 1) return false;
     const tag = (el.tagName || '').toLowerCase();
     if (tag === 'body' || tag === 'html' || tag === 'main') return false;
-    if (typeof el.matches === 'function') {
-      for (const sel of SEMANTIC_SELECTORS) {
-        try {
-          if (el.matches(sel)) return true;
-        } catch {
-          // Ignore unsupported selector in minimal DOM environments.
-        }
-      }
-    }
-    if (tag === 'svg' && el.getAttribute && el.getAttribute('aria-label')) return true;
-    return false;
+    if (el.matches(SEMANTIC_SELECTOR)) return true;
+    return tag === 'svg' && Boolean(el.getAttribute('aria-label'));
   }
 
   function snapToSemanticTarget(rawEl) {
@@ -148,39 +140,10 @@
 
   function describeComponentKind(el) {
     if (!el || el.nodeType !== 1) return 'element';
-    const tag = (el.tagName || '').toLowerCase();
-    const cls = el.classList ? [...el.classList] : [];
-    const custom = el.getAttribute && el.getAttribute('data-review-component');
-    if (custom) return custom;
-    if (tag === 'svg' || (el.querySelector && el.querySelector(':scope > svg'))) return 'SVG diagram';
-    if (cls.includes('hb-row')) return 'bar-chart row';
-    if (cls.includes('fig-frame') || tag === 'figure') return 'figure';
-    if (cls.includes('flip-card')) return 'flip card';
-    if (cls.includes('stage-card')) return 'stage card';
-    if (cls.includes('own-view')) return 'callout';
-    if (cls.includes('schematic-subcard')) return 'subcard';
-    if (cls.includes('schematic-card')) return 'card';
-    if (tag === 'img') return 'image';
-    if (tag === 'table') return 'table';
-    if (tag === 'tr') return 'table row';
-    if (tag === 'blockquote') return 'quote block';
-    return `<${tag}>`;
-  }
-
-  function cssEscapeId(id) {
-    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-      return CSS.escape(id);
-    }
-    return String(id).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
-  }
-
-  function pickStableClass(el) {
-    if (!el.classList) return '';
-    const semantic = ['hb-row', 'fig-frame', 'fig-warn', 'flip-card', 'stage-card', 'own-view', 'schematic-card', 'schematic-subcard', 'prose-v1', 'two-col', 'fig-stage', 'v1-note'];
-    for (const c of semantic) {
-      if (el.classList.contains(c)) return '.' + c;
-    }
-    return '';
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'svg' || el.querySelector(':scope > svg')) return 'SVG diagram';
+    const cls = Object.keys(CLASS_KINDS).find((c) => el.classList.contains(c));
+    return CLASS_KINDS[cls] || TAG_KINDS[tag] || `<${tag}>`;
   }
 
   function buildSelector(el) {
@@ -191,10 +154,11 @@
       const tag = (cur.tagName || '').toLowerCase();
       if (tag === 'body' || tag === 'html') break;
       if (cur.id) {
-        parts.unshift(`#${cssEscapeId(cur.id)}`);
+        parts.unshift(`#${CSS.escape(cur.id)}`);
         break;
       }
-      const cls = pickStableClass(cur);
+      const found = SELECTOR_CLASSES.find((c) => cur.classList.contains(c));
+      const cls = found ? `.${found}` : '';
       let seg = tag + cls;
       const parent = cur.parentElement;
       if (parent && parent.children) {
@@ -224,27 +188,16 @@
   }
 
   function findNearestSubheading(targetEl, section) {
-    if (!targetEl) return '';
-    let cur = targetEl;
-    while (cur && cur !== section && cur.nodeType === 1) {
-      let sib = cur.previousElementSibling;
-      while (sib) {
-        const tag = (sib.tagName || '').toLowerCase();
-        if (tag === 'h3' || tag === 'h4') return cleanSpaces(sib.textContent);
-        sib = sib.previousElementSibling;
-      }
-      const inside = cur.querySelector && cur.querySelector('h3, h4');
-      if (inside && inside !== targetEl && !targetEl.contains(inside)) {
-        const t = cleanSpaces(inside.textContent);
-        if (t) return t;
-      }
-      cur = cur.parentElement;
-    }
-    return '';
+    if (!section || targetEl === section) return '';
+    const own = targetEl.matches('h3, h4') ? targetEl : targetEl.querySelector('h3, h4');
+    const heading = own || [...section.querySelectorAll('h3, h4')]
+      .filter((h) => h.compareDocumentPosition(targetEl) & 4) // 4: the target follows the heading
+      .pop();
+    return heading ? cleanSpaces(heading.textContent) : '';
   }
 
   function findActiveTriggers(section) {
-    if (!section || !section.querySelectorAll) return [];
+    if (!section) return [];
     const seen = new Set();
     const triggers = [];
     const add = (label) => {
@@ -255,16 +208,10 @@
       }
     };
 
-    const explicit = section.querySelectorAll('[aria-selected="true"], [aria-pressed="true"], .active, [data-review-view]');
+    const explicit = section.querySelectorAll('[aria-selected="true"], [aria-pressed="true"], .active');
     for (const el of explicit) {
-      if (el.closest && (el.closest('nav') || el.closest(`#${ROOT_ID}`))) continue;
-      const custom = el.getAttribute && el.getAttribute('data-review-view');
-      if (custom) {
-        add(custom);
-        continue;
-      }
-      const tag = (el.tagName || '').toLowerCase();
-      if (tag === 'a' && el.closest && el.closest('header, nav')) continue;
+      if (el.closest('nav')) continue;
+      if (el.tagName.toLowerCase() === 'a' && el.closest('header')) continue;
       const text = extractCleanText(el, 90);
       if (text) add(text);
     }
@@ -272,7 +219,7 @@
     // Detect single highlighted pill buttons in switcher groups (e.g. #fps-switcher).
     const groups = section.querySelectorAll('div, fieldset, [role="group"]');
     for (const group of groups) {
-      if (group.closest && (group.closest('nav') || group.closest(`#${ROOT_ID}`))) continue;
+      if (group.closest('nav')) continue;
       const buttons = [...(group.children || [])].filter((c) => (c.tagName || '').toLowerCase() === 'button');
       if (buttons.length < 2) continue;
       const activeBtns = buttons.filter((b) => ACTIVE_PILL_RE.test(b.className || ''));
@@ -285,12 +232,11 @@
   }
 
   function findFormControls(scope) {
-    if (!scope || !scope.querySelectorAll) return [];
+    if (!scope) return [];
     const controls = [];
     for (const input of scope.querySelectorAll('input[type="range"], input[type="checkbox"], select')) {
-      if (input.closest && input.closest(`#${ROOT_ID}`)) continue;
-      const labelEl = (input.id && scope.querySelector(`label[for="${cssEscapeId(input.id)}"]`))
-        || (input.closest && input.closest('label'));
+      const labelEl = (input.id && scope.querySelector(`label[for="${CSS.escape(input.id)}"]`))
+        || input.closest('label');
       let name = '';
       let outputText = '';
       if (labelEl) {
@@ -328,45 +274,59 @@
   }
 
   function captureViewState(targetEl) {
-    const section = targetEl && targetEl.closest ? targetEl.closest('section[id], section') : null;
+    const section = targetEl.closest('section[id], section');
     const sectionId = section && section.id ? section.id : '';
     const sectionTitle = findSectionLabel(section);
     const subheading = findNearestSubheading(targetEl, section);
     const triggers = findActiveTriggers(section);
-    const cardScope = (targetEl && targetEl.closest && targetEl.closest('.schematic-card')) || section;
+    const cardScope = targetEl.closest('.schematic-card') || section;
     const controls = findFormControls(cardScope);
     return { sectionId, sectionTitle, subheading, triggers, controls };
   }
 
+  function ownImage(el) {
+    return el.tagName.toLowerCase() === 'img' ? el : el.querySelector(':scope > img');
+  }
+
   function extractAriaLabel(el) {
-    if (!el || !el.getAttribute) return '';
     const own = cleanSpaces(el.getAttribute('aria-label'));
     if (own) return own;
-    const svg = el.querySelector && el.querySelector(':scope > svg[aria-label]');
-    return svg ? cleanSpaces(svg.getAttribute('aria-label')) : '';
+    const svg = el.querySelector(':scope > svg[aria-label]');
+    if (svg) return cleanSpaces(svg.getAttribute('aria-label'));
+    const img = ownImage(el);
+    return img ? cleanSpaces(img.getAttribute('alt')) : '';
+  }
+
+  // Read once, when the pick or quote is made: the page may redraw the element before the note is saved.
+  function describeTarget(target) {
+    const img = ownImage(target);
+    return {
+      componentKind: describeComponentKind(target),
+      selector: buildSelector(target),
+      ariaLabel: extractAriaLabel(target),
+      image: img ? img.getAttribute('src') : '',
+      text: extractCleanText(target, 220),
+      view: captureViewState(target),
+    };
   }
 
   function extractTextQuote(selection, doc = document) {
     if (!selection || selection.isCollapsed) return null;
-    const raw = cleanSpaces(selection.toString());
-    if (raw.length < 3) return null;
-    const quote = raw.length > 500 ? raw.slice(0, 500) : raw;
-    const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-    if (!range) return null;
-    let anchorNode = range.commonAncestorContainer;
-    if (anchorNode && anchorNode.nodeType !== 1) anchorNode = anchorNode.parentElement;
-    if (!anchorNode) return null;
-    const { target } = snapToSemanticTarget(anchorNode);
-    const container = target || anchorNode;
-    const fullText = cleanSpaces(container.textContent || '');
-    const idx = fullText.indexOf(quote);
-    let prefix = '';
-    let suffix = '';
-    if (idx !== -1) {
-      prefix = fullText.slice(Math.max(0, idx - 36), idx);
-      suffix = fullText.slice(idx + quote.length, idx + quote.length + 36);
-    }
-    return { quote, prefix, suffix, target: container, doc };
+    const quote = cleanSpaces(selection.toString());
+    if (quote.length < 3) return null;
+    const range = selection.getRangeAt(0);
+    let node = range.commonAncestorContainer;
+    if (node.nodeType !== 1) node = node.parentElement;
+    const target = snapToSemanticTarget(node).target || node;
+    // Context comes from the selection's position, not a search: a phrase can occur more than once in its block.
+    const around = doc.createRange();
+    around.selectNodeContents(target);
+    around.setEnd(range.startContainer, range.startOffset);
+    const prefix = around.toString().replace(/\s+/g, ' ').trimStart().slice(-36);
+    around.selectNodeContents(target);
+    around.setStart(range.endContainer, range.endOffset);
+    const suffix = around.toString().replace(/\s+/g, ' ').trimEnd().slice(0, 36);
+    return { quote, prefix, suffix, target };
   }
 
   function formatViewBadge(view) {
@@ -398,10 +358,11 @@
     if (note.ariaLabel) {
       lines.push(`- Label: "${note.ariaLabel}"`);
     }
+    if (note.image) lines.push(`- Image: \`${note.image}\``);
     if (!note.quote && note.text) {
       lines.push(`- Text: "${note.text}"`);
     }
-    lines.push(`- Comment: ${note.comment}`);
+    lines.push(`- Comment: ${note.comment.replace(/\n/g, '\n  ')}`);
     return lines.join('\n');
   }
 
@@ -428,7 +389,7 @@
     if (!el) return null;
     const view = note.view || {};
     if (view.triggers && view.triggers.length) {
-      const section = view.sectionId ? doc.getElementById(view.sectionId) : (el.closest && el.closest('section[id], section'));
+      const section = view.sectionId ? doc.getElementById(view.sectionId) : el.closest('section[id], section');
       const currentTriggers = new Set(findActiveTriggers(section));
       for (const expected of view.triggers) {
         if (!currentTriggers.has(expected)) return null;
@@ -445,6 +406,7 @@
     snapToSemanticTarget,
     findParentSemanticTarget,
     describeComponentKind,
+    describeTarget,
     buildSelector,
     captureViewState,
     extractAriaLabel,
@@ -476,8 +438,10 @@
   let toastEl = null;
   let observer = null;
   let pinRaf = 0;
+  let pressAt = null;
+  let dragged = false;
 
-  let pendingDraft = null; // { target, clickedTag, quote, prefix, suffix }
+  let pendingDraft = null; // { target, clickedTag, quote, prefix, suffix, fields }
   let pendingQuote = null;
 
   function loadNotes() {
@@ -493,8 +457,10 @@
   function saveNotes(notes) {
     try {
       localStorage.setItem(notesStorageKey(location.pathname), JSON.stringify(notes));
+      return true;
     } catch {
-      // Ignore quota/storage errors in restricted contexts.
+      showToast('Not saved: the browser refused to store it');
+      return false;
     }
   }
 
@@ -676,73 +642,58 @@
   }
 
   function openComposer(draft) {
-    pendingDraft = draft;
+    const typed = pendingDraft ? composerEl.querySelector('textarea').value : '';
+    const fields = draft.fields || describeTarget(draft.target);
+    pendingDraft = { ...draft, fields };
     hideQuotePill();
-    const target = draft.target;
+    const { target } = draft;
     positionHover(target);
-    const view = captureViewState(target);
-    const kind = describeComponentKind(target);
-    const sel = buildSelector(target);
-    const ariaLabel = extractAriaLabel(target);
-    const text = extractCleanText(target, 160);
+    const { componentKind, selector, ariaLabel, text, view } = fields;
     const parentTarget = findParentSemanticTarget(target);
     const badge = formatViewBadge(view);
     const loc = [view.sectionTitle, view.subheading].filter(Boolean).join(' › ');
 
-    const r = target.getBoundingClientRect();
-    const width = 360;
-    const left = Math.max(12, Math.min(window.innerWidth - width - 12, r.left));
-    const top = r.bottom + 210 < window.innerHeight ? Math.max(12, r.bottom + 10) : Math.max(12, r.top - 220);
-
-    composerEl.style.display = 'block';
-    composerEl.style.left = `${left}px`;
-    composerEl.style.top = `${top}px`;
-
     composerEl.innerHTML = `
       <div class="comp-head">
-        <span class="comp-kind">${escapeHtml(kind)}</span>
+        <span class="comp-kind">${escapeHtml(componentKind)}</span>
         <button type="button" data-comp="parent" ${parentTarget ? '' : 'disabled'}>Parent ↑</button>
       </div>
-      <div class="comp-meta">${escapeHtml(loc || sel)}${badge ? ' ' + escapeHtml(badge) : ''}</div>
-      <div class="comp-sel">${escapeHtml(sel)}</div>
-      ${draft.quote
-        ? `<div class="comp-quote">“${escapeHtml(draft.quote)}”</div>`
-        : `<div class="comp-quote">${escapeHtml(ariaLabel || text || '(no text)')}</div>`}
+      <div class="comp-meta">${escapeHtml(loc || selector)}${badge ? ' ' + escapeHtml(badge) : ''}</div>
+      <div class="comp-sel">${escapeHtml(selector)}</div>
+      <div class="comp-quote">${draft.quote ? `“${escapeHtml(draft.quote)}”` : escapeHtml(ariaLabel || text || '(no text)')}</div>
       <textarea placeholder="Write your comment for the agent… (⌘/Ctrl+Enter to save)" rows="3"></textarea>
       <div class="comp-foot">
         <button type="button" data-comp="cancel">Cancel</button>
         <button type="button" data-comp="save" class="primary">Save note</button>
       </div>
     `;
+    composerEl.style.display = 'block';
+
+    // Placed after it is filled, because its height depends on what it holds.
+    const r = target.getBoundingClientRect();
+    const height = composerEl.offsetHeight;
+    const below = r.bottom + 10;
+    const top = below + height + 12 <= window.innerHeight ? below : r.top - height - 10;
+    composerEl.style.left = `${Math.max(12, Math.min(window.innerWidth - 372, r.left))}px`;
+    composerEl.style.top = `${Math.max(12, Math.min(window.innerHeight - height - 12, top))}px`;
+
     const ta = composerEl.querySelector('textarea');
-    if (ta) ta.focus();
+    ta.value = typed;
+    ta.focus();
   }
 
   function saveDraft() {
-    if (!pendingDraft || !composerEl) return;
+    if (!pendingDraft) return;
     const ta = composerEl.querySelector('textarea');
-    const comment = cleanSpaces(ta ? ta.value : '');
+    const comment = ta.value.trim();
     if (!comment) {
-      if (ta) ta.focus();
+      ta.focus();
       return;
     }
-    const target = pendingDraft.target;
-    const note = {
-      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      componentKind: describeComponentKind(target),
-      clickedTag: pendingDraft.clickedTag || null,
-      selector: buildSelector(target),
-      ariaLabel: extractAriaLabel(target),
-      text: extractCleanText(target, 220),
-      quote: pendingDraft.quote || '',
-      prefix: pendingDraft.prefix || '',
-      suffix: pendingDraft.suffix || '',
-      view: captureViewState(target),
-      comment,
-    };
+    const { clickedTag, quote, prefix, suffix, fields } = pendingDraft;
     const notes = loadNotes();
-    notes.push(note);
-    saveNotes(notes);
+    notes.push({ ...fields, clickedTag, quote, prefix, suffix, comment });
+    if (!saveNotes(notes)) return;
     closeComposer();
     renderToolbar();
     renderDrawer();
@@ -776,7 +727,7 @@
       hideQuotePill();
       return;
     }
-    pendingQuote = extracted;
+    pendingQuote = { ...extracted, clickedTag: null, fields: describeTarget(extracted.target) };
     quotePillEl.style.display = 'block';
     quotePillEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 150, rect.right - 60))}px`;
     quotePillEl.style.top = `${Math.max(8, rect.top - 34)}px`;
@@ -792,15 +743,32 @@
     positionHover(target);
   }
 
+  function onPointerDown(e) {
+    pressAt = { x: e.clientX, y: e.clientY };
+  }
+
+  function onPointerUp(e) {
+    dragged = Boolean(pressAt) && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 3;
+    handleSelectionChange(e);
+  }
+
+  // A selection outlives a click on a button, so only a drag or double-click over it counts as selecting.
+  function endsSelection(e) {
+    const sel = window.getSelection();
+    return (dragged || e.detail > 1) && !sel.isCollapsed
+      && cleanSpaces(sel.toString()).length >= 3 && sel.containsNode(e.target, true);
+  }
+
   function onDocumentClick(e) {
     if (!mounted) return;
     if (isInsideReview(e.target)) return;
-    const quickPick = mode === 'browse' && e.altKey;
-    if (mode !== 'pick' && !quickPick) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && cleanSpaces(sel.toString()).length >= 3) return;
+    const selecting = endsSelection(e);
+    const picking = mode === 'pick' || e.altKey;
+    if (!selecting && !picking) return;
+    // The page must not see it: a flip card or step card would redraw the text just selected.
     e.preventDefault();
     e.stopPropagation();
+    if (selecting) return;
     const { target, clickedTag } = snapToSemanticTarget(e.target);
     if (target) openComposer({ target, clickedTag, quote: '', prefix: '', suffix: '' });
   }
@@ -837,11 +805,11 @@
         return;
       }
       if (act === 'clear-all') {
-        saveNotes([]);
+        const cleared = saveNotes([]);
         renderToolbar();
         renderDrawer();
         schedulePins();
-        showToast('Cleared notes');
+        if (cleared) showToast('Cleared notes');
         return;
       }
       if (act === 'hide') {
@@ -849,10 +817,7 @@
         return;
       }
       if (act === 'quote-now') {
-        if (pendingQuote) {
-          const q = pendingQuote;
-          openComposer({ target: q.target, clickedTag: null, quote: q.quote, prefix: q.prefix, suffix: q.suffix });
-        }
+        if (pendingQuote) openComposer(pendingQuote);
         return;
       }
       const comp = btn.getAttribute('data-comp');
@@ -866,16 +831,7 @@
       }
       if (comp === 'parent' && pendingDraft) {
         const parent = findParentSemanticTarget(pendingDraft.target);
-        if (parent) {
-          const ta = composerEl.querySelector('textarea');
-          const draftText = ta ? ta.value : '';
-          openComposer({ ...pendingDraft, target: parent, clickedTag: null });
-          const nextTa = composerEl.querySelector('textarea');
-          if (nextTa) {
-            nextTa.value = draftText;
-            nextTa.focus();
-          }
-        }
+        if (parent) openComposer({ ...pendingDraft, target: parent, clickedTag: null, fields: null });
         return;
       }
       const copyIdx = btn.getAttribute('data-note-copy');
@@ -906,7 +862,7 @@
       const note = loadNotes()[idx];
       const el = isNoteVisibleInCurrentView(note, document);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: 'instant', block: 'center' });
         positionHover(el);
         setTimeout(() => { if (!pendingDraft) positionHover(null); }, 1200);
       } else {
@@ -981,7 +937,7 @@
         .note-actions button { padding: 3px 6px; font-size: 11px; }
         .note-view { font: 11px/1.3 ui-monospace, monospace; color: #7dd3fc; margin-bottom: 4px; }
         .note-snip { font-size: 11.5px; color: #94a3b8; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .note-comment { font-size: 12.5px; color: #f8fafc; line-height: 1.4; }
+        .note-comment { font-size: 12.5px; color: #f8fafc; line-height: 1.4; white-space: pre-wrap; }
         .empty { font-size: 12.5px; color: #94a3b8; line-height: 1.5; padding: 12px 4px; }
         .toast { position: fixed; right: 16px; bottom: 68px; pointer-events: none; background: #0f172a; border: 1px solid #38bdf8; color: #e0f2fe; padding: 7px 11px; border-radius: 8px; font-size: 12px; opacity: 0; transform: translateY(6px); transition: all 140ms ease; }
         .toast.show { opacity: 1; transform: translateY(0); }
@@ -990,8 +946,8 @@
       <div class="hover-tag"></div>
       <div class="pins"></div>
       <button type="button" class="quote-pill" data-act="quote-now">Quote &amp; comment</button>
-      <div class="composer"></div>
       <div class="drawer"></div>
+      <div class="composer"></div>
       <div class="toolbar"></div>
       <div class="toast" role="status" aria-live="polite"></div>
     `;
@@ -1014,7 +970,8 @@
     quotePillEl.addEventListener('mousedown', (e) => e.preventDefault());
     document.addEventListener('mousemove', onPointerMove, true);
     document.addEventListener('click', onDocumentClick, true);
-    document.addEventListener('mouseup', handleSelectionChange);
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('mouseup', onPointerUp);
     document.addEventListener('keyup', handleSelectionChange);
     window.addEventListener('scroll', schedulePins, true);
     window.addEventListener('resize', schedulePins);
@@ -1037,7 +994,8 @@
     try { localStorage.removeItem(ENABLED_KEY); } catch {}
     document.removeEventListener('mousemove', onPointerMove, true);
     document.removeEventListener('click', onDocumentClick, true);
-    document.removeEventListener('mouseup', handleSelectionChange);
+    document.removeEventListener('mousedown', onPointerDown, true);
+    document.removeEventListener('mouseup', onPointerUp);
     document.removeEventListener('keyup', handleSelectionChange);
     window.removeEventListener('scroll', schedulePins, true);
     window.removeEventListener('resize', schedulePins);
@@ -1068,14 +1026,7 @@
   });
 
   function shouldAutoMount() {
-    const params = new URLSearchParams(location.search);
-    if (params.has('review')) {
-      const val = (params.get('review') || '').toLowerCase();
-      if (val !== '0' && val !== 'false') {
-        try { localStorage.setItem(ENABLED_KEY, '1'); } catch {}
-        return true;
-      }
-    }
+    if (new URLSearchParams(location.search).has('review')) return true;
     try {
       return localStorage.getItem(ENABLED_KEY) === '1';
     } catch {
