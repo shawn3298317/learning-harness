@@ -1,8 +1,8 @@
 # Learning harness
 
-HTML learning artifacts, served from one Cloudflare Pages site. The index is at `/` and each artifact is at `/<folder-name>/`.
+HTML learning artifacts, served from one Cloudflare Workers site. The index is at `/` and each artifact is at `/<folder-name>/`.
 
-- `artifacts/` is the Pages output directory. **Everything in it is public.**
+- `artifacts/` is the published directory. **Everything in it is public.**
 - `sources/` holds working material. The site does not serve it, but this repo is public.
   Original images in `source-images/` folders use Git LFS. Run `git lfs install` once before you clone to get them.
 
@@ -27,11 +27,6 @@ node build-index.mjs && python3 -m http.server 8123 --directory artifacts
 
 The build writes `artifacts/index.html`, which git ignores. It needs Node 22 or later.
 
-## Cloudflare Pages settings
+## Deployment
 
-| Setting | Value |
-| --- | --- |
-| Production branch | `main` |
-| Framework preset | None |
-| Build command | `node build-index.mjs` |
-| Build output directory | `artifacts` |
+Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy`. `wrangler.jsonc` sets the build command, the published directory and the not-found page, so the dashboard needs no build command.
