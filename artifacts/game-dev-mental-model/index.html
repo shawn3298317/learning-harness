@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game Dev Systems Architecture — Visual Mental Model</title>
+  <meta name="description" content="A visual guide to how games are built and run, covering the production pipeline, character assets, frame budgets, engines, physics, netcode, and how game-building AI models are tested.">
+  <meta name="thumbnail" content="img/ch2-1-sculpt.jpg">
+  <!-- Tailwind CSS CDN for responsive layout and utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS — DARK-MODE ENGINEERING SCHEMATIC AESTHETIC
+       ========================================================================== */
+    :root {
+      --bg-page: #090e17;
+      --bg-card: #111827;
+      --bg-card-2: #0f172a;
+      --border-subtle: #1e293b;
+      --border-strong: #334155;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --violet: #a855f7;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+    }
+
+    body {
+      background-color: var(--bg-page);
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+      background-size: 32px 32px;
+      color: var(--text-primary);
+    }
+
+    .font-mono-tech { font-family: var(--font-mono); }
+
+    .schematic-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 0.875rem;
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    .schematic-subcard {
+      background-color: var(--bg-card-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: 0.75rem;
+    }
+
+    /* Semantic Pills */
+    .pill-cyan    { color: #38bdf8; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); }
+    .pill-amber   { color: #f59e0b; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .pill-violet  { color: #a855f7; background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(168, 85, 247, 0.35); }
+    .pill-emerald { color: #10b981; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .pill-crimson { color: #ef4444; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    /* Reading Progress Bar */
+    #scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      z-index: 70;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #10b981);
+      transition: width 0.08s linear;
+    }
+
+    /* Nav Links */
+    .nav-pill {
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .nav-pill:hover {
+      color: var(--text-primary);
+      background: rgba(30, 41, 59, 0.65);
+    }
+    .nav-pill.active {
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    /* Interactive Buttons */
+    .tab-btn {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    /* Animated flow arrows in Chapter 1 */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .flow-arrow {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.2s linear infinite;
+    }
+
+    /* Stage Card Hover/Active */
+    .stage-card {
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .stage-card:hover {
+      transform: translateY(-2px);
+      border-color: #475569;
+    }
+    .stage-card.active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4), 0 12px 28px -10px rgba(56, 189, 248, 0.25);
+    }
+
+    /* Flip Cards in Chapter 3 */
+    .flip-card {
+      cursor: pointer;
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+    .flip-card:hover {
+      transform: translateY(-2px);
+    }
+
+    /* Figure Slot Container */
+    .figure-slot {
+      position: relative;
+      overflow: hidden;
+      border-radius: 0.75rem;
+      background: #0b1120;
+      border: 1px solid var(--border-subtle);
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #090e17; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0px}.-right-24{right:-6rem}.-top-24{top:-6rem}.bottom-5{bottom:1.25rem}.right-5{right:1.25rem}.top-0{top:0px}.z-50{z-index:50}.z-\[80\]{z-index:80}.z-\[90\]{z-index:90}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:0.25rem}.mb-3{margin-bottom:0.75rem}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}.mt-1{margin-top:0.25rem}.mb-0\.5{margin-bottom:0.125rem}.mb-2{margin-bottom:0.5rem}.mb-2\.5{margin-bottom:0.625rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-11{height:2.75rem}.h-16{height:4rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-80{height:20rem}.h-9{height:2.25rem}.h-auto{height:auto}.h-3{height:0.75rem}.h-full{height:100%}.max-h-\[260px\]{max-height:260px}.max-h-\[92vh\]{max-height:92vh}.min-h-\[220px\]{min-height:220px}.w-4{width:1rem}.w-5{width:1.25rem}.w-80{width:20rem}.w-9{width:2.25rem}.w-full{width:100%}.w-3{width:0.75rem}.min-w-0{min-width:0px}.min-w-\[680px\]{min-width:680px}.max-w-3xl{max-width:48rem}.max-w-5xl{max-width:64rem}.max-w-7xl{max-width:80rem}.max-w-full{max-width:100%}.max-w-sm{max-width:24rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.cursor-pointer{cursor:pointer}.scroll-mt-28{scroll-margin-top:7rem}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-end{align-items:flex-end}.items-center{align-items:center}.items-stretch{align-items:stretch}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.gap-6{gap:1.5rem}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-16 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(4rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(4rem * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.space-y-2\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.625rem * var(--tw-space-y-reverse))}.space-y-3 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.75rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-6 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.divide-y > :not([hidden]) ~ :not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px * calc(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px * var(--tw-divide-y-reverse))}.divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]){border-color:rgb(30 41 59 / 0.7)}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.whitespace-nowrap{white-space:nowrap}.rounded{border-radius:0.25rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.rounded-xl{border-radius:0.75rem}.rounded-sm{border-radius:0.125rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-l-2{border-left-width:2px}.border-t{border-top-width:1px}.border-t-2{border-top-width:2px}.border-dashed{border-style:dashed}.border-emerald-500\/30{border-color:rgb(16 185 129 / 0.3)}.border-emerald-500\/40{border-color:rgb(16 185 129 / 0.4)}.border-emerald-500\/50{border-color:rgb(16 185 129 / 0.5)}.border-sky-400\/50{border-color:rgb(56 189 248 / 0.5)}.border-sky-500\/40{border-color:rgb(14 165 233 / 0.4)}.border-slate-700{--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.border-slate-800{--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.border-slate-800\/80{border-color:rgb(30 41 59 / 0.8)}.border-slate-800\/90{border-color:rgb(30 41 59 / 0.9)}.border-red-500{--tw-border-opacity:1;border-color:rgb(239 68 68 / var(--tw-border-opacity, 1))}.border-l-purple-400{--tw-border-opacity:1;border-left-color:rgb(192 132 252 / var(--tw-border-opacity, 1))}.border-l-sky-400{--tw-border-opacity:1;border-left-color:rgb(56 189 248 / var(--tw-border-opacity, 1))}.border-t-emerald-500{--tw-border-opacity:1;border-top-color:rgb(16 185 129 / var(--tw-border-opacity, 1))}.border-t-red-500{--tw-border-opacity:1;border-top-color:rgb(239 68 68 / var(--tw-border-opacity, 1))}.border-t-sky-400{--tw-border-opacity:1;border-top-color:rgb(56 189 248 / var(--tw-border-opacity, 1))}.border-l-emerald-400{--tw-border-opacity:1;border-left-color:rgb(52 211 153 / var(--tw-border-opacity, 1))}.bg-\[\#090e17\]\/90{background-color:rgb(9 14 23 / 0.9)}.bg-black\/80{background-color:rgb(0 0 0 / 0.8)}.bg-emerald-500\/15{background-color:rgb(16 185 129 / 0.15)}.bg-emerald-500\/20{background-color:rgb(16 185 129 / 0.2)}.bg-sky-500\/15{background-color:rgb(14 165 233 / 0.15)}.bg-sky-500\/20{background-color:rgb(14 165 233 / 0.2)}.bg-slate-800{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-slate-900\/90{background-color:rgb(15 23 42 / 0.9)}.bg-slate-900\/95{background-color:rgb(15 23 42 / 0.95)}.bg-slate-950{--tw-bg-opacity:1;background-color:rgb(2 6 23 / var(--tw-bg-opacity, 1))}.bg-emerald-500\/10{background-color:rgb(16 185 129 / 0.1)}.bg-slate-950\/70{background-color:rgb(2 6 23 / 0.7)}.p-1{padding:0.25rem}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-12{padding-top:3rem;padding-bottom:3rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-8{padding-top:2rem;padding-bottom:2rem}.pb-28{padding-bottom:7rem}.pb-4{padding-bottom:1rem}.pt-1{padding-top:0.25rem}.pt-3{padding-top:0.75rem}.pt-2{padding-top:0.5rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-relaxed{line-height:1.625}.tracking-tight{letter-spacing:-0.025em}.tracking-wider{letter-spacing:0.05em}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-emerald-300{--tw-text-opacity:1;color:rgb(110 231 183 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-purple-400{--tw-text-opacity:1;color:rgb(192 132 252 / var(--tw-text-opacity, 1))}.text-red-400{--tw-text-opacity:1;color:rgb(248 113 113 / var(--tw-text-opacity, 1))}.text-rose-400{--tw-text-opacity:1;color:rgb(251 113 133 / var(--tw-text-opacity, 1))}.text-sky-300{--tw-text-opacity:1;color:rgb(125 211 252 / var(--tw-text-opacity, 1))}.text-sky-400{--tw-text-opacity:1;color:rgb(56 189 248 / var(--tw-text-opacity, 1))}.text-slate-100{--tw-text-opacity:1;color:rgb(241 245 249 / var(--tw-text-opacity, 1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.accent-purple-400{accent-color:#c084fc}.accent-sky-400{accent-color:#38bdf8}.opacity-15{opacity:0.15}.opacity-70{opacity:0.7}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.selection\:bg-sky-500\/30 *::selection{background-color:rgb(14 165 233 / 0.3)}.selection\:bg-sky-500\/30::selection{background-color:rgb(14 165 233 / 0.3)}.file\:mr-2::file-selector-button{margin-right:0.5rem}.file\:rounded::file-selector-button{border-radius:0.25rem}.file\:border-0::file-selector-button{border-width:0px}.file\:bg-sky-500\/20::file-selector-button{background-color:rgb(14 165 233 / 0.2)}.file\:px-2\.5::file-selector-button{padding-left:0.625rem;padding-right:0.625rem}.file\:py-1::file-selector-button{padding-top:0.25rem;padding-bottom:0.25rem}.file\:text-\[10px\]::file-selector-button{font-size:10px}.file\:text-sky-300::file-selector-button{--tw-text-opacity:1;color:rgb(125 211 252 / var(--tw-text-opacity, 1))}.hover\:border-sky-500\/50:hover{border-color:rgb(14 165 233 / 0.5)}.hover\:bg-emerald-500\/25:hover{background-color:rgb(16 185 129 / 0.25)}.hover\:bg-emerald-500\/30:hover{background-color:rgb(16 185 129 / 0.3)}.hover\:bg-sky-500\/20:hover{background-color:rgb(14 165 233 / 0.2)}.hover\:bg-sky-500\/25:hover{background-color:rgb(14 165 233 / 0.25)}.hover\:bg-sky-500\/30:hover{background-color:rgb(14 165 233 / 0.3)}.hover\:bg-slate-700:hover{--tw-bg-opacity:1;background-color:rgb(51 65 85 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-800:hover{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:file\:bg-sky-500\/30::file-selector-button:hover{background-color:rgb(14 165 233 / 0.3)}@media (min-width: 640px){.sm\:block{display:block}.sm\:inline-flex{display:inline-flex}.sm\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.sm\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:p-5{padding:1.25rem}.sm\:p-8{padding:2rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}}@media (min-width: 768px){.md\:inline{display:inline}.md\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.md\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.md\:grid-cols-5{grid-template-columns:repeat(5, minmax(0, 1fr))}}@media (min-width: 1024px){.lg\:col-span-5{grid-column:span 5 / span 5}.lg\:col-span-7{grid-column:span 7 / span 7}.lg\:grid-cols-12{grid-template-columns:repeat(12, minmax(0, 1fr))}.lg\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.lg\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.lg\:grid-cols-6{grid-template-columns:repeat(6, minmax(0, 1fr))}.lg\:border-l{border-left-width:1px}.lg\:border-slate-800{--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.lg\:px-8{padding-left:2rem;padding-right:2rem}.lg\:pl-5{padding-left:1.25rem}}@media (min-width: 1280px){.xl\:flex{display:flex}.xl\:hidden{display:none}}</style>  <style>
+    /* v1 figures and interactives. Plain CSS, so they do not depend on Tailwind. */
+    .fig-stage { display: grid; gap: 1.75rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1024px) { .fig-stage { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+    .fig-frame { position: relative; border-radius: .75rem; overflow: hidden; border: 1px solid var(--border-subtle); background: #0b1120; }
+    .fig-frame img { display: block; width: 100%; height: auto; }
+    .fig-stage .fig-frame img { height: auto; max-height: min(78vh, 780px); }
+    @media (min-width: 1024px) { .fig-stage { min-height: min(78vh, 780px); } }
+    @media (max-width: 1023px) { .fig-stage .fig-frame img { max-height: none; } }
+    .fig-num { position: absolute; transform: translate(-50%, -50%); width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; font: 700 .85rem var(--font-mono); background: #090e17; border: 1.5px solid currentColor; }
+    .prose-v1 p { font-size: 1rem; line-height: 1.65; color: #cbd5e1; margin-bottom: .9rem; }
+    .prose-v1 h4 { font-size: .95rem; font-weight: 700; color: var(--text-primary); margin-bottom: .25rem; }
+    .prose-v1 ol { display: grid; gap: .8rem; }
+    .prose-v1 li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .7rem; font-size: .95rem; line-height: 1.6; color: #cbd5e1; }
+    .prose-v1 li > b { font: 700 .9rem/1.6rem var(--font-mono); text-align: center; border: 1.5px solid currentColor; border-radius: 50%; height: 1.6rem; }
+    .own-view { background: var(--bg-card-2); border-radius: .6rem; padding: .85rem 1rem; }
+    .own-view p { margin: 0; font-size: .95rem; }
+    .fig-warn { color: #fbbf24 !important; font-size: .95rem !important; }
+    .step-nav { display: flex; gap: .6rem; margin-top: 1.1rem; }
+    .step-nav button { padding: .55rem 1rem; border-radius: .5rem; font-size: .9rem; }
+    .step-nav button:disabled { opacity: .35; cursor: default; }
+    .ctl { display: flex; flex-wrap: wrap; gap: 1rem 2rem; font-size: .95rem; color: #cbd5e1; }
+    .ctl label { display: flex; align-items: center; gap: .6rem; }
+    .ctl input[type=range] { width: 180px; accent-color: var(--cyan); }
+    .ctl output { font-family: var(--font-mono); color: var(--text-primary); min-width: 4.5rem; }
+    .scroll-x { overflow-x: auto; } .scroll-x > svg { min-width: 640px; width: 100%; height: auto; display: block; }
+    .v1-note { font-size: .9rem; line-height: 1.6; color: var(--text-secondary); }
+    .v1-note a { color: var(--cyan); text-decoration: underline; }
+    /* Chapters 7 and 8 */
+    .hb { display: grid; gap: .55rem; }
+    .hb-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.4rem; gap: .8rem; align-items: center; font-size: .92rem; line-height: 1.35; color: #cbd5e1; }
+    .hb-track { position: relative; height: 14px; background: #1e293b; border-radius: 0 4px 4px 0; }
+    .hb-fill { height: 100%; background: #3987e5; border-radius: 0 4px 4px 0; transition: width .25s ease; }
+    .hb-fill.alt { background: #d97706; }
+    .hb-tick { position: absolute; top: -4px; bottom: -4px; width: 1px; background: #94a3b8; }
+    .hb-row output, .hb-val { font-family: var(--font-mono); text-align: right; color: var(--text-primary); }
+    .hb-row small { display: block; color: var(--text-secondary); font-size: .8rem; }
+    @media (max-width: 560px) { .hb-row { grid-template-columns: minmax(0, 1fr) 3.4rem; gap: .25rem .8rem; } .hb-track { grid-column: 1 / -1; grid-row: 2; } }
+    .flow4 { display: grid; gap: .9rem; grid-template-columns: minmax(0, 1fr); counter-reset: f; }
+    .flow4 > div { position: relative; background: var(--bg-card-2); border: 1px solid var(--border-subtle); border-radius: .6rem; padding: 1rem; counter-increment: f; }
+    .flow4 > div::before { content: counter(f); display: block; font: 700 .95rem var(--font-mono); color: var(--cyan); margin-bottom: .35rem; }
+    .flow4 b { display: block; color: var(--text-primary); font-size: 1.05rem; margin-bottom: .3rem; }
+    .flow4 p { margin: 0 !important; font-size: .92rem !important; line-height: 1.55 !important; }
+    @media (min-width: 900px) { .flow4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; } .flow4 > div:not(:last-child)::after { content: "\2192"; position: absolute; right: -1.35rem; top: 42%; color: #64748b; font-size: 1.1rem; } }
+    .two-col { display: grid; gap: 1.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .prose-v1 h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: .6rem; }
+    .prose-v1 p.v1-note { font-size: .9rem; line-height: 1.6; color: var(--text-secondary); }
+    .prose-v1 a { color: var(--cyan); text-decoration: underline; }
+    .plain-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: .92rem; line-height: 1.5; color: #cbd5e1; }
+    .plain-table th, .plain-table td { text-align: left; vertical-align: top; padding: .65rem .8rem .65rem 0; border-bottom: 1px solid var(--border-subtle); }
+    .plain-table th { color: var(--text-primary); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30">
+
+  <!-- Top Reading Progress Bar -->
+  <div id="scroll-progress" style="width: 0%;"></div>
+
+  <!-- ========================================================================
+       STICKY TOP HEADER
+       ======================================================================== -->
+  <header class="sticky top-0 z-50 border-b border-slate-800/90 bg-[#090e17]/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg pill-cyan flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">Game Dev Systems Architecture</h1>
+          <p class="text-[10px] font-mono-tech text-slate-400 hidden sm:block">VISUAL MENTAL MODEL FOR BACKEND ENGINEERS</p>
+        </div>
+      </div>
+
+      <!-- Chapter Jump Navigation (Desktop) -->
+      <nav id="top-nav" class="hidden xl:flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-mono-tech">
+        <a href="#ch1" data-sec="ch1" class="nav-pill px-2.5 py-1.5 rounded-lg active">01 Topology</a>
+        <a href="#ch2" data-sec="ch2" class="nav-pill px-2.5 py-1.5 rounded-lg">02 Characters</a>
+        <a href="#ch3" data-sec="ch3" class="nav-pill px-2.5 py-1.5 rounded-lg">03 Frame Budget</a>
+        <a href="#ch4" data-sec="ch4" class="nav-pill px-2.5 py-1.5 rounded-lg">04 Engines</a>
+        <a href="#ch5" data-sec="ch5" class="nav-pill px-2.5 py-1.5 rounded-lg">05 Physics &amp; AI</a>
+        <a href="#ch6" data-sec="ch6" class="nav-pill px-2.5 py-1.5 rounded-lg">06 Netcode</a>
+        <a href="#ch7" data-sec="ch7" class="nav-pill px-2.5 py-1.5 rounded-lg">07 Benchmarks</a>
+        <a href="#ch8" data-sec="ch8" class="nav-pill px-2.5 py-1.5 rounded-lg">08 Eval Design</a>
+      </nav>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2 shrink-0">
+      </div>
+    </div>
+
+    <!-- Compact Mobile/Tablet Chapter Bar -->
+    <div class="xl:hidden border-t border-slate-800/80 overflow-x-auto">
+      <div class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-1.5 text-[11px] font-mono-tech whitespace-nowrap">
+        <a href="#ch1" data-sec="ch1" class="nav-pill px-2.5 py-1 rounded-md active">01 Topology</a>
+        <a href="#ch2" data-sec="ch2" class="nav-pill px-2.5 py-1 rounded-md">02 Characters</a>
+        <a href="#ch3" data-sec="ch3" class="nav-pill px-2.5 py-1 rounded-md">03 Frame Budget</a>
+        <a href="#ch4" data-sec="ch4" class="nav-pill px-2.5 py-1 rounded-md">04 Engines</a>
+        <a href="#ch5" data-sec="ch5" class="nav-pill px-2.5 py-1 rounded-md">05 Physics &amp; AI</a>
+        <a href="#ch6" data-sec="ch6" class="nav-pill px-2.5 py-1 rounded-md">06 Netcode</a>
+        <a href="#ch7" data-sec="ch7" class="nav-pill px-2.5 py-1 rounded-md">07 Benchmarks</a>
+        <a href="#ch8" data-sec="ch8" class="nav-pill px-2.5 py-1 rounded-md">08 Eval Design</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       MAIN CONTENT CONTAINER
+       ======================================================================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-16 pb-28">
+
+    <!-- HERO SECTION -->
+    <section class="schematic-card p-6 sm:p-8 relative overflow-hidden">
+      <div class="absolute -top-24 -right-24 w-80 h-80 rounded-full opacity-15 pointer-events-none" style="background: radial-gradient(circle, #38bdf8 0%, transparent 70%);"></div>
+      <div class="flex flex-wrap items-center gap-2 mb-4">
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech pill-cyan">SYSTEMS MENTAL MODEL</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech pill-violet">AI-NATIVE 2026</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech pill-emerald">REAL-TIME DISTRIBUTED STATE</span>
+      </div>
+      <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
+        Game Dev Systems Architecture — Visual Mental Model
+      </h2>
+      <p class="text-slate-300 text-sm sm:text-base max-w-3xl leading-relaxed mb-6">
+        Think of a modern game not as a request-response web app, but as a <strong>hard real-time distributed simulation</strong>: parallel Digital Content Creation (DCC) compilers feed cooked binary assets into a strict <span class="font-mono-tech text-sky-400">16.67ms</span> (60 FPS) runtime loop, backed by mathematical proxies and stateful 64Hz UDP servers.
+      </p>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono-tech text-xs">
+        <div class="schematic-subcard p-3.5">
+          <div class="text-slate-500 text-[10px] mb-1">HARD FRAME SLA</div>
+          <div class="text-lg font-bold text-sky-400">16.67 ms</div>
+          <div class="text-[11px] text-slate-400">60 FPS • 8.33ms @ 120Hz</div>
+        </div>
+        <div class="schematic-subcard p-3.5">
+          <div class="text-slate-500 text-[10px] mb-1">ASSET PIPELINE</div>
+          <div class="text-lg font-bold text-purple-400">DCC → UE5</div>
+          <div class="text-[11px] text-slate-400">Sculpt, Retopo, Rig, Bake</div>
+        </div>
+        <div class="schematic-subcard p-3.5">
+          <div class="text-slate-500 text-[10px] mb-1">PHYSICS ENGINE</div>
+          <div class="text-lg font-bold text-amber-400">Fixed Δt</div>
+          <div class="text-[11px] text-slate-400">BVH → GJK → AI Surrogates</div>
+        </div>
+        <div class="schematic-subcard p-3.5">
+          <div class="text-slate-500 text-[10px] mb-1">MULTIPLAYER SYNC</div>
+          <div class="text-lg font-bold text-emerald-400">64Hz UDP</div>
+          <div class="text-[11px] text-slate-400">Predict, Rewind, Lockstep</div>
+        </div>
+      </div>
+      <p class="v1-note mt-5 max-w-3xl">Chapters 2, 3 and 6 have been revised, and chapters 7 and 8 are new. They mark what is sourced and what is Claude's own view. The figures and tool lists elsewhere come from the original draft and have not been checked against sources.</p>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 1: AAA GAME PRODUCTION PIPELINE TOPOLOGY
+         ====================================================================== -->
+    <section id="ch1" class="scroll-mt-28 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <div class="text-xs font-mono-tech uppercase tracking-wider text-sky-400 mb-1">Chapter 01</div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">AAA Game Production Pipeline Topology</h2>
+        </div>
+        <span class="text-xs font-mono-tech text-slate-400">Click any stage to inspect inputs, outputs &amp; backend analogy</span>
+      </div>
+
+      <!-- Interactive 5-Stage Horizontal System Map -->
+      <div class="schematic-card p-5 space-y-5 relative">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-mono-tech text-slate-400">END-TO-END PRODUCTION TOPOLOGY • STAGE 01 → STAGE 05</div>
+        </div>
+
+        <!-- 5 Stage Cards with Flow Connectors -->
+        <div id="ch1-stages-grid" class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch">
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between " data-stidx="0">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:#38bdf8">STAGE 01</span>
+                <span class="text-slate-600 font-mono-tech text-xs hidden md:inline">→</span>
+              </div>
+              <div class="mb-2.5"><svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"></rect><polygon points="30,65 80,45 130,65 80,82" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.2"></polygon><rect x="45" y="34" width="22" height="24" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"></rect><rect x="92" y="26" width="26" height="32" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"></rect><line x1="67" y1="54" x2="92" y2="54" stroke="#38bdf8" stroke-dasharray="3 2"></line></svg></div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">Pre-Prod &amp; Greybox</div>
+            </div>
+          </div>
+        
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between " data-stidx="1">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:#f59e0b">STAGE 02</span>
+                <span class="text-slate-600 font-mono-tech text-xs hidden md:inline">→</span>
+              </div>
+              <div class="mb-2.5"><svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"></rect><circle cx="42" cy="30" r="7" fill="none" stroke="#f59e0b" stroke-width="1.5"></circle><line x1="42" y1="37" x2="42" y2="62" stroke="#f59e0b" stroke-width="1.8"></line><line x1="28" y1="45" x2="56" y2="45" stroke="#f59e0b" stroke-width="1.5"></line><line x1="42" y1="62" x2="34" y2="76" stroke="#f59e0b" stroke-width="1.5"></line><line x1="42" y1="62" x2="50" y2="76" stroke="#f59e0b" stroke-width="1.5"></line><path d="M 75 44 Q 95 20 115 38 T 142 32" fill="none" stroke="#38bdf8" stroke-width="1.5"></path><path d="M 75 68 L 83 60 L 91 74 L 99 56 L 107 72 L 115 62 L 123 70 L 135 64" fill="none" stroke="#a855f7" stroke-width="1.5"></path></svg></div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">DCC Asset Creation</div>
+            </div>
+          </div>
+        
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between active" data-stidx="2">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:#a855f7">STAGE 03</span>
+                <span class="text-slate-600 font-mono-tech text-xs hidden md:inline">→</span>
+              </div>
+              <div class="mb-2.5"><svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"></rect><rect x="20" y="20" width="38" height="22" rx="3" fill="rgba(168,85,247,0.2)" stroke="#a855f7"></rect><rect x="102" y="20" width="38" height="22" rx="3" fill="rgba(56,189,248,0.2)" stroke="#38bdf8"></rect><rect x="62" y="55" width="42" height="22" rx="3" fill="rgba(16,185,129,0.2)" stroke="#10b981"></rect><path d="M 58 31 C 78 31, 78 31, 102 31" fill="none" stroke="#a855f7" stroke-width="1.5"></path><path d="M 39 42 C 39 66, 50 66, 62 66" fill="none" stroke="#38bdf8" stroke-width="1.5"></path></svg></div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">Engine Assembly (UE5)</div>
+            </div>
+          </div>
+        
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between " data-stidx="3">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:#10b981">STAGE 04</span>
+                <span class="text-slate-600 font-mono-tech text-xs hidden md:inline">→</span>
+              </div>
+              <div class="mb-2.5"><svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"></rect><rect x="20" y="22" width="45" height="10" rx="2" fill="#38bdf8"></rect><rect x="67" y="22" width="60" height="10" rx="2" fill="#10b981"></rect><rect x="28" y="44" width="20" height="32" rx="10" fill="none" stroke="#10b981" stroke-width="1.5"></rect><rect x="96" y="46" width="38" height="26" rx="4" fill="rgba(16,185,129,0.15)" stroke="#10b981"></rect><line x1="52" y1="59" x2="94" y2="59" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2"></line></svg></div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">Optimization &amp; Netcode</div>
+            </div>
+          </div>
+        
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between " data-stidx="4">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:#ef4444">STAGE 05</span>
+                
+              </div>
+              <div class="mb-2.5"><svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"></rect><polygon points="44,24 64,34 64,58 44,68 24,58 24,34" fill="rgba(245,158,11,0.15)" stroke="#f59e0b" stroke-width="1.5"></polygon><polyline points="82,66 96,52 108,58 124,34 138,40" fill="none" stroke="#10b981" stroke-width="2"></polyline><line x1="80" y1="70" x2="140" y2="70" stroke="#334155"></line></svg></div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">Build, QA &amp; Live Ops</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspector Panel -->
+        <div id="ch1-inspector" class="schematic-subcard p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 border-t-2 border-t-sky-400">
+          <div class="lg:col-span-7 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono-tech" style="color:#a855f7; background:#a855f720; border:1px solid #a855f755;">STAGE 03</span>
+              <h3 class="text-lg font-bold">Engine Assembly (UE5)</h3>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+                <div class="font-mono-tech text-slate-500 mb-1">UPSTREAM INPUTS</div>
+                <div class="text-slate-300">Cooked DCC assets, C++ gameplay classes, Blueprints, Niagara VFX</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+                <div class="font-mono-tech text-slate-500 mb-1">DOWNSTREAM OUTPUTS</div>
+                <div class="text-slate-300">Lit playable world, Nanite/Lumen scene, Animation State Machines</div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 space-y-3 text-xs lg:border-l lg:border-slate-800 lg:pl-5">
+            <div>
+              <div class="font-mono-tech text-slate-500 mb-1">KEY ROLES</div>
+              <div class="text-slate-300">Gameplay Programmers, Lighting Artists, Technical Designers</div>
+            </div>
+            <div>
+              <div class="font-mono-tech text-slate-500 mb-1">STANDARD TOOLS</div>
+              <div class="flex flex-wrap gap-1.5"><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono-tech text-[11px] text-slate-200">Unreal Engine 5</span><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono-tech text-[11px] text-slate-200">C++ / Blueprints</span><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono-tech text-[11px] text-slate-200">Nanite &amp; Lumen</span></div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+              <div class="font-mono-tech text-[10px] text-emerald-400 mb-0.5">BACKEND ENGINEERING ANALOGY</div>
+              <div class="text-slate-200">Core runtime orchestrator binding services, state machines, and UI.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Indie AI-Accelerated vs Standard AAA Callout -->
+      <div class="schematic-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="schematic-subcard p-4 border-l-2 border-l-purple-400 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono-tech font-bold text-purple-400">YOUR SCREENSHOT WORKFLOW (AI-ACCELERATED INDIE UE5)</span>
+            <span class="text-[10px] font-mono-tech pill-violet px-2 py-0.5 rounded">SAME TOPOLOGY</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>Meshy T3</strong> generates ~30k base meshes → <strong>Blender</strong> (`Qi-Humanoid-importUE`) rigs, skins &amp; adds Kawaii Physics robe chains → <strong>Copy Rig</strong> retargets UE spear animations → <strong>GeoJSON + Meshy Agent</strong> generates 5-tier Han settlements → assembled in <strong>UE5</strong>.
+          </p>
+        </div>
+        <div class="schematic-subcard p-4 border-l-2 border-l-sky-400 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono-tech font-bold text-sky-400">STANDARD AAA STUDIO PIPELINE</span>
+            <span class="text-[10px] font-mono-tech pill-cyan px-2 py-0.5 rounded">BESPOKE DCC</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Follows the <strong>exact same 5-stage topology</strong>, but replaces AI generators with <strong>ZBrush/Maya</strong> for hero sculpts &amp; manual retopo, <strong>Substance 3D</strong> for PBR materials, <strong>Houdini</strong> for procedural terrain/cities, and optical <strong>Motion Capture</strong> stages for combat animations.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 2: 3D CHARACTER MICRO-OPERATIONS (6 CROPPED-FOCUS PANELS)
+         ====================================================================== -->
+    <section id="ch2" class="scroll-mt-28 space-y-6">
+      <div class="border-b border-slate-800 pb-4">
+        <div class="text-xs font-mono-tech uppercase tracking-wider text-purple-400 mb-1">Chapter 02</div>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">How a character becomes a game asset</h2>
+      </div>
+      <p class="text-slate-300 text-base leading-relaxed max-w-3xl">
+        This chapter zooms into stage 2 of the pipeline. A sculpted character is far too heavy to draw or animate in real time, so it passes through six steps that move the expensive work offline and leave a light asset for the game to run.
+      </p>
+      <div id="ch2-step-buttons" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2"></div>
+      <div id="ch2-step-detail"></div>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 3: THE 16.6ms FRAME BUDGET & REAL-TIME PROXIES
+         ====================================================================== -->
+    <section id="ch3" class="scroll-mt-28 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <div class="text-xs font-mono-tech uppercase tracking-wider text-amber-400 mb-1">Chapter 03</div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">The 16.6ms Frame Budget &amp; Real-Time Proxies</h2>
+        </div>
+        <div class="inline-flex rounded-lg p-1 bg-slate-900 border border-slate-800" id="fps-switcher">
+          <button data-fps="60" class="px-3 py-1.5 rounded-md text-xs font-mono-tech font-bold pill-cyan">60 FPS (16.67ms)</button>
+          <button data-fps="120" class="px-3 py-1.5 rounded-md text-xs font-mono-tech text-slate-400">120 FPS (8.33ms)</button>
+          <button data-fps="144" class="px-3 py-1.5 rounded-md text-xs font-mono-tech text-slate-400">144 FPS (6.94ms)</button>
+        </div>
+      </div>
+
+      <!-- Frame budget: CPU and GPU lanes -->
+      <div class="schematic-card p-6 space-y-5">
+        <p class="text-slate-300 text-base leading-relaxed max-w-3xl">
+          At <span id="budget-total-ms" class="text-sky-400 font-bold"></span>, a new frame is due every <span id="budget-ms" class="text-sky-400 font-bold"></span>. The CPU decides what is in the frame and the GPU draws it. Engines overlap the two: while the GPU draws frame 1, the CPU already prepares frame 2.
+        </p>
+        <div class="ctl">
+          <label for="cpu-ms">CPU work <input id="cpu-ms" type="range" min="2" max="24" step="0.5" value="7"><output id="cpu-out"></output></label>
+          <label for="gpu-ms">GPU work <input id="gpu-ms" type="range" min="2" max="24" step="0.5" value="9.5"><output id="gpu-out"></output></label>
+        </div>
+        <div class="scroll-x" id="frame-lanes"></div>
+        <p id="frame-verdict" class="text-slate-200 text-base leading-relaxed max-w-3xl" aria-live="polite"></p>
+        <p class="v1-note max-w-3xl">
+          The overlap is described in <a href="https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/TripleBuffering.html">Apple's Metal guide</a>, and Unreal documents that its <a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering-in-unreal-engine">render thread runs a frame or two behind the game thread</a>. "The slower lane sets the frame time" is Claude's simplification. It ignores waits, sync points and the extra render thread. The starting values are examples, not measurements.
+        </p>
+      </div>
+
+      <!-- Naive vs proxy -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="schematic-card p-5 space-y-4 prose-v1">
+          <h3 class="text-lg font-bold text-red-400">Simulating it exactly is too slow</h3>
+          <div class="fig-frame text-red-400">
+            <img src="img/ch3-naive.jpg" width="1076" height="566" alt="Warrior drawn as a dense red wireframe, with light rays bouncing off the armor and a stream of fluid particles.">
+            <span class="fig-num" style="left:30%;top:15.7%">1</span><span class="fig-num" style="left:70.5%;top:15.7%">2</span><span class="fig-num" style="left:82%;top:43%">3</span>
+          </div>
+          <ol>
+            <li><b class="text-red-400">1</b><span>Checking every triangle of one mesh against every triangle of another multiplies the two counts together.</span></li>
+            <li><b class="text-red-400">2</b><span>Following each light ray through many bounces repeats a costly search of the scene at every bounce.</span></li>
+            <li><b class="text-red-400">3</b><span>Solving fluid equations for smoke or dust updates a whole volume of space on every tick.</span></li>
+          </ol>
+        </div>
+        <div class="schematic-card p-5 space-y-4 prose-v1">
+          <h3 class="text-lg font-bold text-emerald-400">Games use cheap stand-ins</h3>
+          <div class="fig-frame text-emerald-400">
+            <img src="img/ch3-proxy.jpg" width="1076" height="566" alt="The same warrior wrapped in simple green collision shapes, with a painted normal-map shield and a few flat particle cards.">
+            <span class="fig-num" style="left:30%;top:15.7%">1</span><span class="fig-num" style="left:70.5%;top:15.7%">2</span><span class="fig-num" style="left:80%;top:42%">3</span>
+          </div>
+          <ol>
+            <li><b class="text-emerald-400">1</b><span>A sphere, a few capsules and a box stand in for the body and spear. Testing one pair of these shapes takes a small, fixed amount of work.</span></li>
+            <li><b class="text-emerald-400">2</b><span>Lighting for things that do not move is computed ahead of time, and a normal map makes a flat shield look engraved.</span></li>
+            <li><b class="text-emerald-400">3</b><span>A handful of flat images that always face the camera pass for sparks or smoke.</span></li>
+          </ol>
+        </div>
+      </div>
+
+      <!-- 6 Interactive Flip-Cards for Resource-Creeping Operations -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold">6 Resource-Creeping Operations (Click Any Card to Flip: Naive ↔ Proxy)</h3>
+          <button id="flip-all-btn" class="px-3 py-1 rounded-lg text-xs font-mono-tech tab-btn">Flip All Cards</button>
+        </div>
+        <div id="proxy-flip-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="0">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">Dynamic Global Illumination</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">Baked Lightmaps, Irradiance Probes, Screen-Space GI &amp; UE5 Lumen.</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="1">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">Mesh-vs-Mesh Collision</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">Simple Capsule, Sphere, Box primitives &amp; simplified Convex Hulls O(1).</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="2">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">Draw Calls &amp; State Switches</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">GPU Instancing, Texture Atlases, Frustum &amp; Occlusion Culling.</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="3">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">High-Poly Distant Meshes</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">LOD Chains, UE5 Nanite virtualized clusters, &amp; 2D horizon impostors.</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="4">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">Cloth &amp; Hair Dynamics</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">4–8 bone spring chains (Kawaii Physics) &amp; vertex-shader wind.</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 border-t-emerald-500" data-fidx="5">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">Real-Time Pathfinding</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">PROXY</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">Pre-baked Navigation Meshes (NavMesh) + Hierarchical Flow Fields.</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view Naive Cost ↻</div>
+            </div>
+          </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 4: ENGINE TAXONOMY & AGENTIC ("VIBE CODING") GAME DEV
+         ====================================================================== -->
+    <section id="ch4" class="scroll-mt-28 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <div class="text-xs font-mono-tech uppercase tracking-wider text-sky-400 mb-1">Chapter 04</div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Engine Taxonomy &amp; Agentic ("Vibe Coding") Game Dev</h2>
+        </div>
+        <span class="text-xs font-mono-tech text-slate-400">Filter by target platform or agentic readiness</span>
+      </div>
+
+      <!-- UE5 Canonical Status & Vibe Coding Bridge -->
+      <div class="schematic-card p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 space-y-3">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech pill-cyan">DE FACTO AAA 3D STANDARD</span>
+          <h3 class="text-xl font-bold">How Canonical Is Unreal Engine 5?</h3>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>Unreal Engine 5</strong> is the canonical third-party engine for photorealistic 3D AAA/AA games. With full <strong>C++ source access</strong>, <strong>Blueprints</strong> visual scripting, <strong>Nanite</strong> (virtualized micro-polygon geometry), <strong>Lumen</strong> (real-time global illumination), and <strong>Chaos Physics</strong>, studios avoid spending 5+ years building proprietary renderers.
+          </p>
+        </div>
+        <div class="lg:col-span-5 schematic-subcard p-4 space-y-2.5 text-xs">
+          <div class="font-mono-tech font-bold text-purple-400 uppercase">Vibe Coding / Agentic Dev Paradox</div>
+          <p class="text-slate-300 leading-relaxed">
+            <strong>Text-first engines</strong> (Phaser JS/TS, Three.js, and Godot's human-readable <code>.tscn</code> scene files) are naturally easiest for coding agents because every entity, transform, and script is plain text with instant hot-reload.
+          </p>
+          <p class="text-slate-300 leading-relaxed">
+            <strong>2026 MCP Bridge:</strong> Binary editors like UE5 (<code>.uasset</code>) and Unity used to wall off agents—today, <strong>Model Context Protocol (MCP) servers</strong> let agents inspect scene graphs, spawn actors, and mutate properties live inside the editor.
+          </p>
+        </div>
+      </div>
+
+      <!-- Filterable Engine Matrix -->
+      <div class="space-y-4">
+        <div class="flex flex-wrap gap-2" id="engine-filter-bar">
+          <button class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-efilter="all">All</button>
+          <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-efilter="aaa">AAA 3D</button>
+          <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-efilter="indie">Indie / Cross-Platform</button>
+          <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-efilter="web">Web / Browser</button>
+          <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-efilter="vibe">Vibe-Coding Ready</button>
+        </div>
+        <div id="engine-matrix-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">Unreal Engine 5</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-cyan">AAA STANDARD</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">C++ / Blueprints</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">Medium (via 2026 MCP)</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">Industry standard for photorealistic 3D. Nanite, Lumen, Chaos, full C++ source. Binary .uasset files require MCP bridges for agentic workflows.</p>
+          </div>
+        
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">Unity 6</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-emerald">CROSS-PLATFORM</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">C#</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">High (Official MCP/CLI)</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">Dominates mobile, VR/XR, and indie/AA 2D &amp; 3D. Official MCP/CLI tooling makes C# scripting highly accessible to coding agents.</p>
+          </div>
+        
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">Godot 4</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-violet">TEXT-FIRST OPEN SOURCE</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">GDScript / C#</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">Very High (.tscn Text)</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">Lightweight MIT engine. Human-readable .tscn scene files let agents read, diff, and edit entire levels directly without binary lock-in.</p>
+          </div>
+        
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">Phaser</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-amber">2D BROWSER KING</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">JS / TypeScript</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">Highest (Pure Code)</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">Code-first 2D HTML5/WebGL framework. Instant browser reload, zero editor overhead—ideal for autonomous vibe coding.</p>
+          </div>
+        
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">Three.js / Babylon.js</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech pill-cyan">3D WEBGL / WEBGPU</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">JS / TypeScript</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">Highest (Pure Code)</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">Three.js is a flexible 3D renderer; Babylon.js adds full engine features. Pure TypeScript repos fit standard CI and coding agents seamlessly.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 5: PHYSICS ENGINES & AI SURROGATES
+         ====================================================================== -->
+    <section id="ch5" class="scroll-mt-28 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <div class="text-xs font-mono-tech uppercase tracking-wider text-amber-400 mb-1">Chapter 05</div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Physics Engines &amp; AI Surrogates</h2>
+        </div>
+        <span class="text-xs font-mono-tech text-slate-400">Fixed-Timestep CPU Solvers + &lt;0.5ms Neural GPU Inference</span>
+      </div>
+
+      <!-- Interactive 3-Stage Fixed-Timestep Physics Tick Explorer -->
+      <div class="schematic-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-lg font-bold">3-Stage Fixed-Timestep Physics Tick (e.g., 60Hz / 120Hz)</h3>
+          <span class="text-xs font-mono-tech text-slate-400">Click each stage to inspect the math</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="phys-stage-tabs">
+          <button class="tab-btn active p-4 rounded-xl text-left space-y-1" data-pidx="0">
+            <div class="text-[10px] font-mono-tech text-sky-400">STAGE 01 • O(N log N)</div>
+            <div class="font-bold text-sm">Broadphase AABB Sweep &amp; Prune</div>
+            <div class="text-xs text-slate-400">Spatial culling via BVH / AABB trees</div>
+          </button>
+          <button class="tab-btn p-4 rounded-xl text-left space-y-1" data-pidx="1">
+            <div class="text-[10px] font-mono-tech text-amber-400">STAGE 02 • EXACT CONTACTS</div>
+            <div class="font-bold text-sm">Narrowphase GJK / EPA</div>
+            <div class="text-xs text-slate-400">Penetration depth &amp; contact manifolds</div>
+          </button>
+          <button class="tab-btn p-4 rounded-xl text-left space-y-1" data-pidx="2">
+            <div class="text-[10px] font-mono-tech text-emerald-400">STAGE 03 • ITERATIVE SOLVE</div>
+            <div class="font-bold text-sm">Iterative Constraint Solver</div>
+            <div class="text-xs text-slate-400">PGS / XPBD impulses &amp; integration</div>
+          </button>
+        </div>
+        <div id="phys-stage-desc" class="schematic-subcard p-4 text-sm text-slate-300 leading-relaxed"><strong class="text-sky-400">1. Broadphase AABB Sweep &amp; Prune (O(N log N)):</strong> Wraps every dynamic object in an Axis-Aligned Bounding Box (AABB) inside a spatial BVH tree. Quickly discards 99% of distant object pairs so narrowphase math only runs on actual overlapping candidates.</div>
+      </div>
+
+      <!-- Major Physics Engines Comparison Table -->
+      <div class="schematic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+          <h3 class="font-bold text-base">Major Physics Engines Comparison</h3>
+          <span class="text-xs font-mono-tech text-slate-400">C++ / JS • Multi-Core SIMD</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-900/90 font-mono-tech text-[11px] uppercase text-slate-400">
+              <tr>
+                <th class="p-3.5">Physics Engine</th>
+                <th class="p-3.5">Powered By</th>
+                <th class="p-3.5">Threading / Compute</th>
+                <th class="p-3.5">Typical Use</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70 text-slate-300">
+              <tr>
+                <td class="p-3.5 font-bold text-slate-100">Unreal Chaos</td>
+                <td class="p-3.5">C++ (Custom UE5)</td>
+                <td class="p-3.5 font-mono-tech text-xs text-sky-400">Async Multi-Core CPU + GPU ML</td>
+                <td class="p-3.5">UE5 destruction, vehicles, cloth, networked physics</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold text-slate-100">NVIDIA PhysX</td>
+                <td class="p-3.5">C++ / CUDA</td>
+                <td class="p-3.5 font-mono-tech text-xs text-emerald-400">CPU SIMD + Optional GPU</td>
+                <td class="p-3.5">Unity 3D default, battle-tested rigid bodies</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold text-slate-100">Jolt Physics</td>
+                <td class="p-3.5">Modern C++ (MIT)</td>
+                <td class="p-3.5 font-mono-tech text-xs text-purple-400">Lock-Free Multi-Core Job System</td>
+                <td class="p-3.5">Horizon Forbidden West, Godot 4.4+, high-concurrency</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold text-slate-100">Havok Physics</td>
+                <td class="p-3.5">C++ (Proprietary)</td>
+                <td class="p-3.5 font-mono-tech text-xs text-amber-400">Highly Tuned CPU SIMD</td>
+                <td class="p-3.5">Zelda TotK, Elden Ring, complex stacks &amp; joints</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold text-slate-100">Box2D / Matter.js</td>
+                <td class="p-3.5">C / C++ / JS</td>
+                <td class="p-3.5 font-mono-tech text-xs text-slate-400">Lightweight Single-Thread / WASM</td>
+                <td class="p-3.5">2D indies, Phaser browser games, mobile physics</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- AI Physics Approximation Pipeline SVG -->
+      <div class="schematic-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech pill-violet">AI PHYSICS SURROGATES</span>
+            <h3 class="text-lg font-bold mt-1">Offline FEM/CFD Ground Truth → &lt;0.5ms Real-Time GPU Inference</h3>
+          </div>
+          <span class="text-xs font-mono-tech text-slate-400">e.g., UE5 ML Deformer (Muscle &amp; Cloth Wrinkles)</span>
+        </div>
+
+        <div class="schematic-subcard p-4 overflow-x-auto">
+          <svg viewBox="0 0 880 155" class="w-full min-w-[680px] h-auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"></path>
+              </marker>
+              <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"></path>
+              </marker>
+            </defs>
+            <!-- Step 1 -->
+            <rect x="12" y="18" width="245" height="118" rx="10" fill="#111827" stroke="#f59e0b" stroke-width="1.5"></rect>
+            <text x="134" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#f59e0b" font-weight="700">1. OFFLINE GROUND TRUTH</text>
+            <text x="134" y="66" text-anchor="middle" font-size="13" fill="#f1f5f9" font-weight="700">High-Cost FEM / CFD Sim</text>
+            <text x="134" y="88" text-anchor="middle" font-size="11" fill="#94a3b8">Houdini / Maya Muscle &amp; Cloth</text>
+            <text x="134" y="106" text-anchor="middle" font-family="monospace" font-size="10" fill="#ef4444">Cost: 5–30 sec / frame (Too Slow)</text>
+
+            <line x1="260" y1="77" x2="312" y2="77" stroke="#a855f7" stroke-width="2.5" class="flow-arrow" marker-end="url(#arr-violet)"></line>
+
+            <!-- Step 2 -->
+            <rect x="318" y="18" width="245" height="118" rx="10" fill="#111827" stroke="#a855f7" stroke-width="1.5"></rect>
+            <text x="440" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#a855f7" font-weight="700">2. NEURAL TRAINING</text>
+            <text x="440" y="66" text-anchor="middle" font-size="13" fill="#f1f5f9" font-weight="700">Lightweight MLP / Morph Net</text>
+            <text x="440" y="88" text-anchor="middle" font-size="11" fill="#94a3b8">Learns: Bone Rotations → Vertex Δ</text>
+            <text x="440" y="106" text-anchor="middle" font-family="monospace" font-size="10" fill="#a855f7">Compressed weights (~2–10 MB)</text>
+
+            <line x1="566" y1="77" x2="618" y2="77" stroke="#10b981" stroke-width="2.5" class="flow-arrow" marker-end="url(#arr-emerald)"></line>
+
+            <!-- Step 3 -->
+            <rect x="624" y="18" width="245" height="118" rx="10" fill="#111827" stroke="#10b981" stroke-width="1.5"></rect>
+            <text x="746" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#10b981" font-weight="700">3. REAL-TIME GPU SURROGATE</text>
+            <text x="746" y="66" text-anchor="middle" font-size="13" fill="#f1f5f9" font-weight="700">UE5 ML Deformer Shader</text>
+            <text x="746" y="88" text-anchor="middle" font-size="11" fill="#94a3b8">Runs in Vertex/Compute Shader</text>
+            <text x="746" y="106" text-anchor="middle" font-family="monospace" font-size="10" fill="#10b981">Cost: &lt;0.5 ms / frame @ 60+ FPS</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         CHAPTER 6: REAL-TIME GAME SERVERS & RTS NETCODE
+         ====================================================================== -->
+    <section id="ch6" class="scroll-mt-28 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <div class="text-xs font-mono-tech uppercase tracking-wider text-emerald-400 mb-1">Chapter 06</div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Real-Time Game Servers &amp; RTS Netcode</h2>
+        </div>
+        <span class="text-xs font-mono-tech text-slate-400">From Stateless HTTP/REST to Stateful 64Hz UDP Loops</span>
+      </div>
+
+      <!-- Bridge from Prod BE to Stateful Game Loops -->
+      <div class="schematic-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="schematic-subcard p-4 space-y-2">
+          <div class="text-xs font-mono-tech font-bold text-slate-400">STATELESS PROD BACKEND (HTTP / REST / gRPC)</div>
+          <ul class="text-xs text-slate-300 space-y-1.5">
+            <li>• <strong>Transport:</strong> TCP/HTTP2 (Head-of-line blocking is acceptable)</li>
+            <li>• <strong>State:</strong> Externalized in ACID DBs (Postgres / Redis)</li>
+            <li>• <strong>Role in Games:</strong> Auth, Matchmaking, Inventory, Store, Chat</li>
+          </ul>
+        </div>
+        <div class="schematic-subcard p-4 border border-emerald-500/30 space-y-2">
+          <div class="text-xs font-mono-tech font-bold text-emerald-400">STATEFUL GAME SERVER (64Hz UDP / IN-MEMORY ECS)</div>
+          <ul class="text-xs text-slate-300 space-y-1.5">
+            <li>• <strong>Transport:</strong> UDP + custom reliability (ENet / QUIC / WebRTC)</li>
+            <li>• <strong>State:</strong> 100% in-RAM ECS world with binary delta compression</li>
+            <li>• <strong>Role in Games:</strong> 64Hz physics, hit validation, AOI replication</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Interactive Netcode Architecture Switcher -->
+      <div class="schematic-card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-lg font-bold">Multiplayer Synchronization Architecture Switcher</h3>
+          <div class="flex flex-wrap gap-2" id="netcode-tabs">
+            <button class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-net="auth">1. Authoritative Server (FPS/MMO)</button>
+            <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-net="rts">2. Deterministic Lockstep (RTS)</button>
+            <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-net="rollback">3. Fighting Rollback (GGPO)</button>
+            <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech" data-net="mmo">4. MMO Sharding + ACID</button>
+          </div>
+        </div>
+
+        <div id="netcode-panel" class="space-y-4"></div>
+      </div>
+    </section>
+
+
+    <!-- CHAPTER 7: BENCHMARKS -->
+    <section id="ch7" class="scroll-mt-28 space-y-6">
+      <div class="border-b border-slate-800 pb-4">
+        <div class="text-xs font-mono-tech uppercase tracking-wider text-sky-400 mb-1">Chapter 07</div>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">How game-building models are tested</h2>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <div class="two-col">
+          <div>
+            <h3>No benchmark tests a full AAA game yet</h3>
+            <p>All the candidates date from 2026. The ones other papers mention most use small Godot or browser projects. The ones closest to AAA work are only weeks old and hardly mentioned.</p>
+            <p>So these three are a choice, one for each thing you might mean. GameDevBench is the best known. CEGame-Bench uses the studio engines, Unity and Unreal among them. AAAWorld is the one that compares results with real AAA titles.</p>
+            <p>If you care more about being widely known than about engines, swap CEGame-Bench for GameCraft-Bench.</p>
+          </div>
+          <div>
+            <h4 style="margin-bottom:.8rem">How many of 24 related papers mention each one</h4>
+            <div id="ch7-mentions"></div>
+            <p class="v1-note" style="margin-top:.9rem">This is Claude's own count over the papers downloaded for this chapter. It is not a citation count, and it favors older work.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-6" id="ch7-tabs"></div>
+        <div id="ch7-panel"></div>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>What the best models still get wrong</h3>
+        <div class="two-col">
+          <div><h4>They build it but do not play it</h4><p>Projects compile and open, then break during play. In CEGame-Bench only 16% of runs could be played through to the ending.</p></div>
+          <div><h4>They see poorly</h4><p>Agents pick the wrong sprite or animation frame, or attach things to the wrong object. Letting GPT-5.4 look at screenshots raised it from 41.1% to 52.0% in GameDevBench.</p></div>
+          <div><h4>They make thin games</h4><p>Content depth is the lowest of the leader's four scores in GameCraft-Bench, at 63.3 out of 100. In AAAWorld, how the game plays has the largest weight on the human score, ahead of how it looks.</p></div>
+          <div><h4>They struggle with motion</h4><p>In BlenderArena, no model reaches 50 out of 100 on the animation tasks. Chapter 8 shows this stage by stage.</p></div>
+        </div>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>Three more worth knowing</h3>
+        <div class="scroll-x"><table class="plain-table">
+          <tr><th>Benchmark</th><th>What it asks for</th><th>Best result</th></tr>
+          <tr><td><a href="https://arxiv.org/abs/2606.17861">GameCraft-Bench</a></td><td>140 complete 2D Godot games. A model judges recorded play against a hidden rubric.</td><td>68.4 out of 100, Opus 5 (<a href="https://tongxuluo.github.io/gamecraft-bench-website">leaderboard</a>)</td></tr>
+          <tr><td><a href="https://arxiv.org/abs/2607.03525">GameEngineBench</a></td><td>110 missing C++ features in Unreal projects, 71 of them tested with networked players.</td><td>46.4% solved. No setup solved 43 of the tasks.</td></tr>
+          <tr><td><a href="https://arxiv.org/abs/2612.01413">3AGameFactory-GameBench</a></td><td>60 games in Unity, Unreal, Godot and the browser. Code, assets and repair are scored separately.</td><td>There is no single score. Opus 5.5 gets 69.9 for game mechanics.</td></tr>
+        </table></div>
+        <p class="v1-note" style="margin-top:1rem">Scores were read in late December 2026. Different benchmarks use different scales, so a 70 in one cannot be compared with a 70 in another.</p>
+      </div>
+    </section>
+
+    <!-- CHAPTER 8: ONE PROMPT OR STAGES -->
+    <section id="ch8" class="scroll-mt-28 space-y-6">
+      <div class="border-b border-slate-800 pb-4">
+        <div class="text-xs font-mono-tech uppercase tracking-wider text-amber-400 mb-1">Chapter 08</div>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Test one prompt, or test each stage?</h2>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <div class="own-view">
+          <h3>Short answer (Claude's view)</h3>
+          <p style="margin-bottom:.8rem">Split the work, but do not stop there. A one-prompt test is a fair measure of how far a model gets alone. It is a poor guide to what to fix, and studios do not work that way.</p>
+          <p>Stage tests show where a model is weak. They miss what breaks when the pieces are joined, which is where much of the trouble is. So test the stages, test the joins, and have people play the result.</p>
+        </div>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>Splitting shows you where the model is weak</h3>
+        <p style="max-width:46rem">These are separate Blender tasks from BlenderArena, in the order of the character steps in <a href="#ch2">Chapter 2</a>. One overall score would hide the drop near the end.</p>
+        <div class="flex flex-wrap gap-2 mb-5" id="ch8-models"></div>
+        <div id="ch8-stages"></div>
+        <p id="ch8-stage-note" style="margin-top:1.2rem" aria-live="polite"></p>
+        <p class="v1-note">Scores are partial credit from 0 to 100, not pass rates. Each task starts from prepared files, so these numbers do not show what happens when one stage feeds the next. The authors compared 32 tasks with technical artists' grades, and the typical gap was 5.5 points. Source: <a href="https://arxiv.org/abs/2612.19785">BlenderArena</a>, Table 2.</p>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>Good pieces do not make a working game</h3>
+        <div class="two-col">
+          <div>
+            <p>3AGameFactory gave agents half-finished Unity and Unreal games and asked them to bring the assets in. Opus 5.5 was the best at it. It placed scenes well, but fewer than half of the animation checks passed.</p>
+            <p>Typical faults were missing files, animations bound to the wrong skeleton, textures never assigned and placeholders never replaced. A test of the model or the animation alone would catch few of these.</p>
+          </div>
+          <div>
+            <h4 style="margin-bottom:.8rem">Import checks passed by Opus 5.5, in percent</h4>
+            <div id="ch8-import"></div>
+          </div>
+        </div>
+        <p class="v1-note" style="margin-top:1rem">This covers 13 games. Source: <a href="https://arxiv.org/abs/2612.01413">3AGameFactory-GameBench</a>, Tables 8 and 16.</p>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>Small failure rates add up along a chain</h3>
+        <p style="max-width:46rem">Move the sliders to see how often every stage succeeds in a row. The orange points are real results from GameEvoBench, where GPT-6 Sol handled a series of changes to the same game.</p>
+        <div class="ctl" style="margin-bottom:1rem">
+          <label for="ch8-p">Success per stage <input type="range" id="ch8-p" min="50" max="99" value="90"><output id="ch8-p-o"></output></label>
+          <label for="ch8-n">Stages <input type="range" id="ch8-n" min="2" max="10" value="6"><output id="ch8-n-o"></output></label>
+        </div>
+        <div class="scroll-x" id="ch8-chain"></div>
+        <p id="ch8-chain-note" style="margin-top:1rem" aria-live="polite"></p>
+        <p class="v1-note">The blue line is a simplification that treats stages as independent. Real chains held up better than that. A 74% chance at each of 5.5 independent stages would leave 19% of games, and the real figure was 51%. The second orange point sits at 5.5, the average number of stages. Source: <a href="https://arxiv.org/abs/2612.28293">GameEvoBench</a>, Section 4.3.</p>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>One shot also understates what a model can do with feedback</h3>
+        <div class="two-col">
+          <div>
+            <p>PlaytestArena ran the same 200 browser game tasks three ways. Checking that the code ran helped a lot. Having a second agent play the game and report back helped again.</p>
+            <p>The three methods did not use equal amounts of compute, so part of the gain may come from extra attempts.</p>
+          </div>
+          <div>
+            <h4 style="margin-bottom:.8rem">Rubric items passed, in percent</h4>
+            <div id="ch8-loop"></div>
+          </div>
+        </div>
+        <p class="v1-note" style="margin-top:1rem">Averages over three models. Source: <a href="https://arxiv.org/abs/2605.28258">Play2Code</a>, Table 3.</p>
+      </div>
+
+      <div class="schematic-card p-5 sm:p-6 prose-v1">
+        <h3>A test plan that uses both (Claude's view)</h3>
+        <div class="scroll-x"><table class="plain-table">
+          <tr><th>Layer</th><th>What you test</th><th>How you score it</th><th>What it tells you</th></tr>
+          <tr><td><b>Stages</b></td><td>Mesh, UVs, rig, skinning, animation and code, each from fixed input files</td><td>Automatic checks, such as polygon limits, valid weights and bending through a set of poses</td><td>Which skill is weak</td></tr>
+          <tr><td><b>Joins</b></td><td>The model's own output from one stage passed to the next, compared with a clean input</td><td>Does it import, bind and play in the engine?</td><td>How much is lost between stages</td></tr>
+          <tr><td><b>Whole game</b></td><td>A brief, a time limit and rounds of feedback</td><td>Scripted play to the ending, then people playing it</td><td>Whether the game is any good</td></tr>
+          <tr><td><b>One prompt</b></td><td>The same brief with no feedback</td><td>The same as the whole game</td><td>How far the model gets alone</td></tr>
+        </table></div>
+        <div class="two-col" style="margin-top:1.6rem">
+          <div><h4>If you train on this</h4><p><a href="https://arxiv.org/abs/2604.18394">OpenGame</a> gives its RL reward on single code modules with unit tests, then evaluates on whole games. That matches stage 5 of the build plan in your post-training atlas, "Train small, judge whole".</p></div>
+          <div><h4>Keep people in the last layer</h4><p>When <a href="https://arxiv.org/abs/2611.38800">AAAWorld</a> agents revised their games against an automatic score, that score rose 4.0 points and the human score fell 3.4. Feedback from players raised the human score by 5.1.</p></div>
+        </div>
+        <p class="v1-note" style="margin-top:1rem">Claude found no controlled study that compares one prompt with a mesh, rig, skin and animate pipeline inside Unity or Unreal. The advice above combines evidence from separate benchmarks.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         SCROLL PROGRESS & SCROLL-SPY
+         ---------------------------------------------------------------------- */
+      const progressBar = document.getElementById('scroll-progress');
+      const chapterIds = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'ch7', 'ch8'];
+      function handleScroll() {
+        const top = window.scrollY;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        progressBar.style.width = max > 0 ? `${Math.min(100, (top / max) * 100)}%` : '0%';
+
+        let active = 'ch1';
+        for (const id of chapterIds) {
+          const el = document.getElementById(id);
+          if (el && el.getBoundingClientRect().top <= 170) active = id;
+        }
+        document.querySelectorAll('.nav-pill').forEach(a => {
+          a.classList.toggle('active', a.getAttribute('data-sec') === active);
+        });
+      }
+      window.addEventListener('scroll', handleScroll, { passive: true });
+      handleScroll();
+
+      /* ======================================================================
+         CHAPTER 1: AAA GAME PRODUCTION PIPELINE TOPOLOGY
+         ====================================================================== */
+      const ch1Stages = [
+        {
+          id: 'st1', num: '01', name: 'Pre-Prod & Greybox', color: '#38bdf8',
+          inputs: 'Creative vision, genre constraints, core loop prototypes',
+          outputs: 'Game Design Doc (GDD), scale-validated greybox levels, Vertical Slice',
+          roles: 'Game Designers, Level Designers, Gameplay Engineers',
+          tools: ['Miro / Figma', 'UE5 Greybox', 'Blender Blockout'],
+          analogy: 'PRD + RFC + clickable wireframe before writing production services.',
+          svg: `<svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"/><polygon points="30,65 80,45 130,65 80,82" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.2"/><rect x="45" y="34" width="22" height="24" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"/><rect x="92" y="26" width="26" height="32" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"/><line x1="67" y1="54" x2="92" y2="54" stroke="#38bdf8" stroke-dasharray="3 2"/></svg>`
+        },
+        {
+          id: 'st2', num: '02', name: 'DCC Asset Creation', color: '#f59e0b',
+          inputs: 'Concept art, greybox scale metrics, audio specs',
+          outputs: 'Rigged skeletal meshes, PBR textures, heightmaps, Wwise soundbanks',
+          roles: '3D Character/Env Artists, Tech Artists (Riggers), Audio Designers',
+          tools: ['ZBrush', 'Blender / Maya', 'Substance 3D', 'Houdini', 'Wwise'],
+          analogy: 'Upstream media compilers turning raw art into strict engine schemas.',
+          svg: `<svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"/><circle cx="42" cy="30" r="7" fill="none" stroke="#f59e0b" stroke-width="1.5"/><line x1="42" y1="37" x2="42" y2="62" stroke="#f59e0b" stroke-width="1.8"/><line x1="28" y1="45" x2="56" y2="45" stroke="#f59e0b" stroke-width="1.5"/><line x1="42" y1="62" x2="34" y2="76" stroke="#f59e0b" stroke-width="1.5"/><line x1="42" y1="62" x2="50" y2="76" stroke="#f59e0b" stroke-width="1.5"/><path d="M 75 44 Q 95 20 115 38 T 142 32" fill="none" stroke="#38bdf8" stroke-width="1.5"/><path d="M 75 68 L 83 60 L 91 74 L 99 56 L 107 72 L 115 62 L 123 70 L 135 64" fill="none" stroke="#a855f7" stroke-width="1.5"/></svg>`
+        },
+        {
+          id: 'st3', num: '03', name: 'Engine Assembly (UE5)', color: '#a855f7',
+          inputs: 'Cooked DCC assets, C++ gameplay classes, Blueprints, Niagara VFX',
+          outputs: 'Lit playable world, Nanite/Lumen scene, Animation State Machines',
+          roles: 'Gameplay Programmers, Lighting Artists, Technical Designers',
+          tools: ['Unreal Engine 5', 'C++ / Blueprints', 'Nanite & Lumen'],
+          analogy: 'Core runtime orchestrator binding services, state machines, and UI.',
+          svg: `<svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"/><rect x="20" y="20" width="38" height="22" rx="3" fill="rgba(168,85,247,0.2)" stroke="#a855f7"/><rect x="102" y="20" width="38" height="22" rx="3" fill="rgba(56,189,248,0.2)" stroke="#38bdf8"/><rect x="62" y="55" width="42" height="22" rx="3" fill="rgba(16,185,129,0.2)" stroke="#10b981"/><path d="M 58 31 C 78 31, 78 31, 102 31" fill="none" stroke="#a855f7" stroke-width="1.5"/><path d="M 39 42 C 39 66, 50 66, 62 66" fill="none" stroke="#38bdf8" stroke-width="1.5"/></svg>`
+        },
+        {
+          id: 'st4', num: '04', name: 'Optimization & Netcode', color: '#10b981',
+          inputs: 'Playable scenes, CPU/GPU traces, multiplayer replication specs',
+          outputs: '16.6ms-compliant frames, LODs, primitive hitboxes, 64Hz UDP sync',
+          roles: 'Graphics/Perf Engineers, Physics Engineers, Netcode Engineers',
+          tools: ['Unreal Insights', 'RenderDoc', 'Agones (K8s)', 'ENet / QUIC'],
+          analogy: 'Latency profiling, p99 SLA hardening, and distributed state sync.',
+          svg: `<svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"/><rect x="20" y="22" width="45" height="10" rx="2" fill="#38bdf8"/><rect x="67" y="22" width="60" height="10" rx="2" fill="#10b981"/><rect x="28" y="44" width="20" height="32" rx="10" fill="none" stroke="#10b981" stroke-width="1.5"/><rect x="96" y="46" width="38" height="26" rx="4" fill="rgba(16,185,129,0.15)" stroke="#10b981"/><line x1="52" y1="59" x2="94" y2="59" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2"/></svg>`
+        },
+        {
+          id: 'st5', num: '05', name: 'Build, QA & Live Ops', color: '#ef4444',
+          inputs: 'Perforce/Git source, automated soak tests, live player telemetry',
+          outputs: 'Cooked PS5/PC/Mobile packages, delta patches, crash dashboards',
+          roles: 'Build/Release Engineers, QA Automation, SRE / LiveOps',
+          tools: ['Perforce (P4V)', 'Jenkins / CI', 'Grafana / Sentry', 'AWS GameLift'],
+          analogy: 'CI/CD release train, observability dashboards, and canary rollouts.',
+          svg: `<svg viewBox="0 0 160 95" class="w-full h-auto"><rect x="10" y="10" width="140" height="75" rx="6" fill="#0b1120" stroke="#1e293b"/><polygon points="44,24 64,34 64,58 44,68 24,58 24,34" fill="rgba(245,158,11,0.15)" stroke="#f59e0b" stroke-width="1.5"/><polyline points="82,66 96,52 108,58 124,34 138,40" fill="none" stroke="#10b981" stroke-width="2"/><line x1="80" y1="70" x2="140" y2="70" stroke="#334155"/></svg>`
+        }
+      ];
+
+      const ch1Grid = document.getElementById('ch1-stages-grid');
+      const ch1Inspector = document.getElementById('ch1-inspector');
+
+      function renderCh1(activeIdx) {
+        ch1Grid.innerHTML = ch1Stages.map((s, idx) => `
+          <div class="stage-card schematic-subcard p-3 flex flex-col justify-between ${idx === activeIdx ? 'active' : ''}" data-stidx="${idx}">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono-tech text-[11px] font-bold" style="color:${s.color}">STAGE ${s.num}</span>
+                ${idx < 4 ? `<span class="text-slate-600 font-mono-tech text-xs hidden md:inline">&rarr;</span>` : ''}
+              </div>
+              <div class="mb-2.5">${s.svg}</div>
+              <div class="font-bold text-xs sm:text-sm text-slate-100">${s.name}</div>
+            </div>
+          </div>
+        `).join('');
+
+        ch1Grid.querySelectorAll('.stage-card').forEach(card => {
+          card.addEventListener('click', () => renderCh1(Number(card.getAttribute('data-stidx'))));
+        });
+
+        const st = ch1Stages[activeIdx];
+        ch1Inspector.innerHTML = `
+          <div class="lg:col-span-7 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono-tech" style="color:${st.color}; background:${st.color}20; border:1px solid ${st.color}55;">STAGE ${st.num}</span>
+              <h3 class="text-lg font-bold">${st.name}</h3>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+                <div class="font-mono-tech text-slate-500 mb-1">UPSTREAM INPUTS</div>
+                <div class="text-slate-300">${st.inputs}</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+                <div class="font-mono-tech text-slate-500 mb-1">DOWNSTREAM OUTPUTS</div>
+                <div class="text-slate-300">${st.outputs}</div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 space-y-3 text-xs lg:border-l lg:border-slate-800 lg:pl-5">
+            <div>
+              <div class="font-mono-tech text-slate-500 mb-1">KEY ROLES</div>
+              <div class="text-slate-300">${st.roles}</div>
+            </div>
+            <div>
+              <div class="font-mono-tech text-slate-500 mb-1">STANDARD TOOLS</div>
+              <div class="flex flex-wrap gap-1.5">${st.tools.map(t => `<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono-tech text-[11px] text-slate-200">${t}</span>`).join('')}</div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+              <div class="font-mono-tech text-[10px] text-emerald-400 mb-0.5">BACKEND ENGINEERING ANALOGY</div>
+              <div class="text-slate-200">${st.analogy}</div>
+            </div>
+          </div>
+        `;
+      }
+      renderCh1(2);
+
+      /* ======================================================================
+         CHAPTER 2: 3D CHARACTER MICRO-OPERATIONS (6 CROPPED-FOCUS PANELS)
+         ====================================================================== */
+      const ch2Steps = [
+        { short: 'High-poly sculpt', title: 'Sculpt the detail', img: 'ch2-1-sculpt', w: 795, h: 825,
+          alt: 'Grey clay warrior in ornate armor, with a magnified patch of dense triangles.',
+          look: 'The magnified circle shows how dense the surface is. Every scale and engraving on the armor is real geometry.',
+          why: 'The artist works at millions of polygons so that nothing limits the detail. This version never ships. It is the reference that later steps copy from.',
+          own: 'This plays the role of a large teacher model. It is too expensive to serve, but it defines what the small version should reproduce.',
+          trad: 'ZBrush, Blender Sculpt, Marvelous Designer', ai: 'Meshy T3, Tripo3D, Rodin (Hyper3D)' },
+        { short: 'Retopology', title: 'Rebuild it with far fewer polygons', img: 'ch2-2-retopo', w: 788, h: 825,
+          alt: 'The same warrior as a clean cyan wireframe, with a magnified patch of regular four-sided polygons.',
+          look: 'Compare the magnified circle with step 1. The random triangles have become rows of four-sided polygons that follow the shape of the body.',
+          why: 'A light mesh is cheaper to draw, and the direction of the rows matters too. Rings of polygons around the elbows, knees and shoulders let those joints bend without pinching.',
+          own: 'This is the small student model. Its structure is chosen for the job it must do at runtime, which is bending.',
+          trad: 'Maya Quad Draw, Blender RetopoFlow, TopoGun', ai: 'Meshy Auto-Retopo, ZRemesher, Quad Remesher' },
+        { short: 'UV and normal bake', title: 'Store the lost detail in a texture', img: 'ch2-3-bake', w: 798, h: 787,
+          alt: 'The warrior tinted in normal-map colors, beside a flat layout of armor pieces and the purple normal map made from it.',
+          look: 'The upper panel is the armor cut open and laid flat, which is called the UV layout. The purple panel uses the same layout, but each color stores the direction the sculpted surface was facing.',
+          why: 'The light mesh reads those directions when it is lit, so it appears to have the engravings from step 1. The outline does not change, which is why the trick shows at the edges. The cost moves from geometry to texture memory.',
+          own: 'This is precomputation. An expensive result is worked out once, stored in a lookup table, and read cheaply at runtime.',
+          trad: 'RizomUV, Marmoset Toolbag, Substance 3D Painter', ai: 'Meshy PBR Gen, Substance AI Material, Smart UV' },
+        { short: 'Rigging', title: 'Put a skeleton inside', img: 'ch2-4-rigging', w: 798, h: 995,
+          alt: 'See-through armored figure showing its skeleton, with colored rotation rings at the joints.',
+          look: 'The colored rings are the handles an animator turns. The amber marker is the root bone at the pelvis, and every other bone hangs from it.',
+          warn: 'The picture\'s own "root bone" pointer is wrong. It lands on the spine, so follow the amber marker.',
+          mark: 'left:49.3%;top:47%',
+          why: 'Animating thousands of vertices by hand is not practical. A tree of bones reduces the character to a few dozen or a few hundred rotations, and moving a parent bone carries its children along.',
+          own: 'The skeleton is a low-dimensional control space for a high-dimensional output.',
+          trad: 'Maya, Blender Rigify, UE5 Control Rig', ai: 'AccuRIG, Mixamo Auto-Rigger, Meshy Auto-Rig' },
+        { short: 'Skinning', title: 'Attach the surface to the bones', img: 'ch2-5-skinning', w: 683, h: 1000,
+          alt: 'Armored shoulder and arm colored as a heatmap from red near the joints to blue far away.',
+          look: 'Color shows how strongly a vertex follows a bone. Red follows it fully, blue ignores it, and the colors between are blends.',
+          warn: 'The picture is misleading in one way. A weight map normally shows one bone at a time, so the shoulder, elbow and hip plate would not all be red together.',
+          why: 'Each vertex moves to the weighted average of where its bones would carry it. Smooth weights give a soft elbow, and giving a metal plate a single bone keeps it rigid. Games often limit each vertex to four bones to bound the cost.',
+          own: 'This is a sparse weighted sum. Each vertex has a few weights that add up to one, much like attention limited to its top four entries.',
+          trad: 'Blender Weight Paint, Maya ngSkinTools, UE5 Weight Editor', ai: 'Voxel Heat Diffuse Skinning, AccuRIG Auto-Skin, ML Skinning' },
+        { short: 'Animation and physics', title: 'Animate the body, simulate the cloth', img: 'ch2-6-animation', w: 801, h: 954,
+          alt: 'Warrior lunging with a spear, with green dotted chains running through the cape and cloth.',
+          look: 'The body follows a recorded or hand-made motion. The green dotted chains are simulated, so the cape and sash react to that motion.',
+          why: 'Authored motion gives control over how an attack looks and lands. A short chain of simulated points gives believable cloth for far less work than simulating the whole fabric.',
+          own: 'The split is worth noticing. The part that affects gameplay is authored, and the part that only affects looks is approximated.',
+          trad: 'MotionBuilder, UE5 IK Retargeter, Kawaii Physics, Chaos Cloth', ai: 'Move.ai, Plask, Cascadeur, DeepMotion' }
+      ];
+
+      let ch2Active = 0;
+      const ch2Preload = ch2Steps.map(s => Object.assign(new Image(), { src: `img/${s.img}.jpg` })); // avoids a flash when switching steps
+      const ch2Buttons = document.getElementById('ch2-step-buttons');
+      ch2Buttons.innerHTML = ch2Steps.map((s, i) => `
+        <button class="tab-btn px-3 py-2.5 rounded-lg text-left text-sm" data-c2="${i}">${i + 1}. ${s.short}</button>`).join('');
+
+      function renderCh2() {
+        ch2Buttons.querySelectorAll('button').forEach((b, i) => {
+          b.classList.toggle('active', i === ch2Active);
+          b.setAttribute('aria-pressed', i === ch2Active);
+        });
+        const s = ch2Steps[ch2Active];
+        document.getElementById('ch2-step-detail').innerHTML = `
+          <div class="fig-stage">
+            <div class="fig-frame" style="justify-self:center;max-width:100%">
+              <img src="img/${s.img}.jpg" width="${s.w}" height="${s.h}" style="width:auto;max-width:100%" alt="${s.alt}">
+              ${s.mark ? `<span class="fig-num" style="color:#f59e0b;${s.mark}">R</span>` : ''}
+            </div>
+            <div class="prose-v1">
+              <h3 class="text-2xl font-bold mb-4">${ch2Active + 1}. ${s.title}</h3>
+              <h4>What to look for</h4><p>${s.look}</p>
+              ${s.warn ? `<p class="fig-warn">${s.warn}</p>` : ''}
+              <h4>Why this step exists</h4><p>${s.why}</p>
+              <div class="own-view"><h4>An analogy from ML (Claude's view, not from a source)</h4><p>${s.own}</p></div>
+              <p class="v1-note" style="margin-top:1rem">Usual tools are ${s.trad}. AI or automated options are ${s.ai}.</p>
+              <div class="step-nav">
+                <button class="tab-btn" data-go="-1" ${ch2Active === 0 ? 'disabled' : ''}>Previous step</button>
+                <button class="tab-btn" data-go="1" ${ch2Active === ch2Steps.length - 1 ? 'disabled' : ''}>Next step</button>
+              </div>
+            </div>
+          </div>`;
+      }
+      ch2Buttons.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (b) { ch2Active = Number(b.dataset.c2); renderCh2(); }
+      });
+      document.getElementById('ch2-step-detail').addEventListener('click', e => {
+        const b = e.target.closest('[data-go]');
+        if (!b) return;
+        ch2Active += Number(b.dataset.go);
+        renderCh2();
+        const same = document.querySelector(`#ch2-step-detail [data-go="${b.dataset.go}"]`);
+        (same.disabled ? document.querySelector('#ch2-step-detail [data-go]:not(:disabled)') : same).focus({ preventScroll: true });
+      });
+      renderCh2();
+
+      /* ======================================================================
+         CHAPTER 3: 16.6ms FRAME BUDGET & REAL-TIME PROXIES
+         ====================================================================== */
+      const fpsTargets = { 60: 16.67, 120: 8.33, 144: 6.94 };
+      const fpsSwitcher = document.getElementById('fps-switcher');
+      const cpuIn = document.getElementById('cpu-ms'), gpuIn = document.getElementById('gpu-ms');
+      let fpsTarget = 60;
+
+      function renderBudget() {
+        const budget = fpsTargets[fpsTarget], cpu = Number(cpuIn.value), gpu = Number(gpuIn.value);
+        fpsSwitcher.querySelectorAll('button').forEach(b => {
+          b.className = Number(b.dataset.fps) === fpsTarget ? 'px-3 py-1.5 rounded-md text-xs font-mono-tech font-bold pill-cyan' : 'px-3 py-1.5 rounded-md text-xs font-mono-tech text-slate-400';
+        });
+        document.getElementById('budget-total-ms').textContent = `${fpsTarget} FPS`;
+        document.getElementById('budget-ms').textContent = `${budget} ms`;
+        document.getElementById('cpu-out').textContent = `${cpu.toFixed(1)} ms`;
+        document.getElementById('gpu-out').textContent = `${gpu.toFixed(1)} ms`;
+
+        // Frames start as fast as the slower lane allows.
+        const step = Math.max(cpu, gpu), end = cpu + step * 2 + gpu;
+        const span = Math.max(end, budget * 3) * 1.02, X = ms => 60 + ms / span * 880;
+        const fills = ['#38bdf8', '#f59e0b', '#a78bfa'];
+        let g = '';
+        for (let t = budget; t < span; t += budget) {
+          g += `<line x1="${X(t)}" x2="${X(t)}" y1="22" y2="132" stroke="#f87171" stroke-dasharray="4 4"/><text x="${X(t)}" y="16" text-anchor="middle" fill="#f87171" font-size="12">${t.toFixed(1)} ms</text>`;
+        }
+        for (let i = 0; i < 3; i++) {
+          const c = i * step, d = cpu + i * step;
+          for (const [t, len, y] of [[c, cpu, 32], [d, gpu, 84]]) {
+            const w = len / span * 880;
+            g += `<rect x="${X(t) + 1}" y="${y}" width="${Math.max(1, w - 2)}" height="38" rx="4" fill="${fills[i]}"/>` +
+              `<text x="${X(t) + w / 2}" y="${y + 24}" text-anchor="middle" fill="#090e17" font-size="13" font-weight="700">${w > 62 ? `Frame ${i + 1}` : i + 1}</text>`;
+          }
+        }
+        document.getElementById('frame-lanes').innerHTML = `<svg viewBox="0 0 950 138" role="img" aria-label="Three frames overlapping on a CPU lane and a GPU lane, with a deadline every ${budget} milliseconds">
+          <text x="4" y="56" fill="#cbd5e1" font-size="14">CPU</text><text x="4" y="108" fill="#cbd5e1" font-size="14">GPU</text>${g}</svg>`;
+
+        const fits = step <= budget, slow = cpu > gpu ? 'CPU' : 'GPU', other = cpu > gpu ? 'GPU' : 'CPU';
+        document.getElementById('frame-verdict').textContent =
+          `A new frame can finish every ${step.toFixed(1)} ms, which ${fits ? 'meets' : 'misses'} the ${budget} ms deadline. ` +
+          (cpu === gpu ? 'Both lanes take equally long, so speeding up only one of them would not help.'
+            : `The ${slow} is the slower lane, so making the ${other} faster would not raise the frame rate.`) +
+          ` If the two ran one after the other, each frame would take ${(cpu + gpu).toFixed(1)} ms. The price of overlapping is that your input takes longer to reach the screen.`;
+      }
+      fpsSwitcher.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { fpsTarget = Number(b.dataset.fps); renderBudget(); }));
+      cpuIn.addEventListener('input', renderBudget);
+      gpuIn.addEventListener('input', renderBudget);
+      renderBudget();
+
+      // 6 Interactive Flip-Cards
+      const flipOps = [
+        { name: 'Dynamic Global Illumination', naive: 'Multi-bounce raytracing per pixel (>80ms GPU).', proxy: 'Baked Lightmaps, Irradiance Probes, Screen-Space GI & UE5 Lumen.' },
+        { name: 'Mesh-vs-Mesh Collision', naive: 'Exact triangle-vs-triangle intersection O(T1×T2).', proxy: 'Simple Capsule, Sphere, Box primitives & simplified Convex Hulls O(1).' },
+        { name: 'Draw Calls & State Switches', naive: '15,000 individual CPU draw calls thrashing GPU state.', proxy: 'GPU Instancing, Texture Atlases, Frustum & Occlusion Culling.' },
+        { name: 'High-Poly Distant Meshes', naive: 'Rendering 50k-poly trees 500m away (sub-pixel waste).', proxy: 'LOD Chains, UE5 Nanite virtualized clusters, & 2D horizon impostors.' },
+        { name: 'Cloth & Hair Dynamics', naive: 'Full FEM / 50k-vertex spring simulation per NPC.', proxy: '4–8 bone spring chains (Kawaii Physics) & vertex-shader wind.' },
+        { name: 'Real-Time Pathfinding', naive: 'Running raw A* on millions of 3D terrain polygons.', proxy: 'Pre-baked Navigation Meshes (NavMesh) + Hierarchical Flow Fields.' }
+      ];
+      let flipStates = flipOps.map(() => true); // true = Proxy, false = Naive
+
+      function renderFlipCards() {
+        const grid = document.getElementById('proxy-flip-grid');
+        grid.innerHTML = flipOps.map((op, i) => {
+          const isProxy = flipStates[i];
+          return `
+            <div class="flip-card schematic-card p-4 space-y-2 border-t-2 ${isProxy ? 'border-t-emerald-500' : 'border-t-red-500'}" data-fidx="${i}">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-sm">${op.name}</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech ${isProxy ? 'pill-emerald' : 'pill-crimson'}">${isProxy ? 'PROXY' : 'NAIVE'}</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">${isProxy ? op.proxy : op.naive}</p>
+              <div class="text-[10px] font-mono-tech text-slate-500 pt-1">Click to view ${isProxy ? 'Naive Cost' : 'Practical Proxy'} &orarr;</div>
+            </div>
+          `;
+        }).join('');
+        grid.querySelectorAll('.flip-card').forEach(c => c.addEventListener('click', () => {
+          const idx = Number(c.getAttribute('data-fidx'));
+          flipStates[idx] = !flipStates[idx];
+          renderFlipCards();
+        }));
+      }
+      document.getElementById('flip-all-btn').addEventListener('click', () => {
+        const next = !flipStates[0];
+        flipStates = flipOps.map(() => next);
+        renderFlipCards();
+      });
+      renderFlipCards();
+
+      /* ======================================================================
+         CHAPTER 4: ENGINE TAXONOMY & VIBE CODING
+         ====================================================================== */
+      const engineList = [
+        { name: 'Unreal Engine 5', lang: 'C++ / Blueprints', cats: ['aaa'], badge: 'AAA STANDARD', cls: 'pill-cyan', vibe: 'Medium (via 2026 MCP)', desc: 'Industry standard for photorealistic 3D. Nanite, Lumen, Chaos, full C++ source. Binary .uasset files require MCP bridges for agentic workflows.' },
+        { name: 'Unity 6', lang: 'C#', cats: ['indie', 'vibe'], badge: 'CROSS-PLATFORM', cls: 'pill-emerald', vibe: 'High (Official MCP/CLI)', desc: 'Dominates mobile, VR/XR, and indie/AA 2D & 3D. Official MCP/CLI tooling makes C# scripting highly accessible to coding agents.' },
+        { name: 'Godot 4', lang: 'GDScript / C#', cats: ['indie', 'vibe'], badge: 'TEXT-FIRST OPEN SOURCE', cls: 'pill-violet', vibe: 'Very High (.tscn Text)', desc: 'Lightweight MIT engine. Human-readable .tscn scene files let agents read, diff, and edit entire levels directly without binary lock-in.' },
+        { name: 'Phaser', lang: 'JS / TypeScript', cats: ['web', 'vibe'], badge: '2D BROWSER KING', cls: 'pill-amber', vibe: 'Highest (Pure Code)', desc: 'Code-first 2D HTML5/WebGL framework. Instant browser reload, zero editor overhead—ideal for autonomous vibe coding.' },
+        { name: 'Three.js / Babylon.js', lang: 'JS / TypeScript', cats: ['web', 'vibe'], badge: '3D WEBGL / WEBGPU', cls: 'pill-cyan', vibe: 'Highest (Pure Code)', desc: 'Three.js is a flexible 3D renderer; Babylon.js adds full engine features. Pure TypeScript repos fit standard CI and coding agents seamlessly.' }
+      ];
+
+      function renderEngines(filter) {
+        const list = filter === 'all' ? engineList : engineList.filter(e => e.cats.includes(filter));
+        document.getElementById('engine-matrix-grid').innerHTML = list.map(e => `
+          <div class="schematic-card p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-base">${e.name}</h4>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono-tech ${e.cls}">${e.badge}</span>
+            </div>
+            <div class="flex flex-wrap gap-3 text-[11px] font-mono-tech text-slate-400">
+              <span>LANG: <strong class="text-slate-200">${e.lang}</strong></span>
+              <span>AGENTIC: <strong class="text-purple-400">${e.vibe}</strong></span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${e.desc}</p>
+          </div>
+        `).join('');
+      }
+      document.getElementById('engine-filter-bar').querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          document.getElementById('engine-filter-bar').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          renderEngines(b.getAttribute('data-efilter'));
+        });
+      });
+      renderEngines('all');
+
+      /* ======================================================================
+         CHAPTER 5: PHYSICS TICK STAGES
+         ====================================================================== */
+      const physDescs = [
+        `<strong class="text-sky-400">1. Broadphase AABB Sweep &amp; Prune (O(N log N)):</strong> Wraps every dynamic object in an Axis-Aligned Bounding Box (AABB) inside a spatial BVH tree. Quickly discards 99% of distant object pairs so narrowphase math only runs on actual overlapping candidates.`,
+        `<strong class="text-amber-400">2. Narrowphase GJK / EPA Contact Generation:</strong> Runs Gilbert-Johnson-Keerthi (GJK) and Expanding Polytope Algorithm (EPA) on overlapping collision primitives (capsules, spheres, convex hulls) to compute exact contact points, penetration depth, and surface normals.`,
+        `<strong class="text-emerald-400">3. Iterative Constraint Solver (PGS / XPBD):</strong> Groups touching bodies into independent "islands" and iteratively resolves velocity/position constraints (friction, restitution, joints) across multi-core SIMD threads, then integrates positions forward by fixed <code>dt</code>.`
+      ];
+      function renderPhysStage(i) {
+        document.getElementById('phys-stage-tabs').querySelectorAll('button').forEach((b, idx) => b.classList.toggle('active', idx === i));
+        document.getElementById('phys-stage-desc').innerHTML = physDescs[i];
+      }
+      document.getElementById('phys-stage-tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => renderPhysStage(Number(b.getAttribute('data-pidx')))));
+      renderPhysStage(0);
+
+      /* ======================================================================
+         CHAPTER 6: REAL-TIME GAME SERVERS & RTS NETCODE
+         ====================================================================== */
+      const box = (x, y, w, h, stroke, lines) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#111827" stroke="${stroke}"/>` +
+        lines.map((l, i) => `<text x="${x + w / 2}" y="${y + h / 2 + 5 + (i - (lines.length - 1) / 2) * 17}" text-anchor="middle" font-size="${i ? 12 : 13}" font-weight="${i ? 400 : 700}" fill="${i ? '#94a3b8' : '#f1f5f9'}">${l}</text>`).join('');
+      const authSvg = `<svg viewBox="0 0 760 236" role="img" aria-label="Three clients each send inputs to one game server, and the server sends state updates back to every client">
+        <defs><marker id="ah-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L10 5L0 9z" fill="#38bdf8"/></marker>
+        <marker id="ah-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L10 5L0 9z" fill="#10b981"/></marker></defs>
+        ${[['Client 1', '45 ms ping'], ['Client 2', '120 ms ping'], ['Client 3', '30 ms ping']].map((c, i) => {
+          const y = 34 + i * 68;
+          return box(10, y, 130, 52, '#334155', c) +
+            `<line x1="146" x2="394" y1="${y + 18}" y2="${y + 18}" stroke="#38bdf8" stroke-width="2" marker-end="url(#ah-in)"/><line x1="394" x2="146" y1="${y + 36}" y2="${y + 36}" stroke="#10b981" stroke-width="2" marker-end="url(#ah-out)"/>`;
+        }).join('')}
+        <text x="270" y="16" text-anchor="middle" font-size="13" fill="#38bdf8">Inputs go to the server</text>
+        <text x="270" y="232" text-anchor="middle" font-size="13" fill="#10b981">State updates come back</text>
+        <rect x="400" y="24" width="350" height="190" rx="10" fill="#0f172a" stroke="#10b981"/>
+        <text x="575" y="48" text-anchor="middle" font-size="14" font-weight="700" fill="#f1f5f9">Game server, 64 ticks per second</text>
+        ${box(416, 64, 152, 60, '#334155', ['1. Read inputs', 'and check them'])}${box(582, 64, 152, 60, '#334155', ['2. Run the game', 'state lives in memory'])}
+        ${box(416, 138, 318, 60, '#334155', ['3. Send each client what changed near it', 'the nearby region is its area of interest'])}</svg>`;
+
+      const authPanel = `
+        <div class="fig-frame p-3 scroll-x">${authSvg}</div>
+        <div class="prose-v1 max-w-3xl">
+          <p>Every client sends only what its player pressed. The server runs the real game and tells everyone the result, so a cheating client cannot simply declare that it hit someone.</p>
+          <p>Waiting for that round trip would make your own character feel sluggish. Your client therefore moves you immediately and corrects itself if the server disagrees. This is called client prediction.</p>
+        </div>
+        <div class="space-y-4" id="rewind">
+          <h3 class="text-lg font-bold">How a shot is judged fairly when everyone sees the past</h3>
+          <div class="ctl">
+            <label for="rw-ping">Round-trip ping <input id="rw-ping" type="range" min="10" max="250" step="10" value="90"><output id="rw-ping-out"></output></label>
+            <label for="rw-on"><input id="rw-on" type="checkbox" checked> Server rewinds before judging</label>
+          </div>
+          <div class="fig-frame p-3 scroll-x" id="rw-svg"></div>
+          <div class="prose-v1 max-w-3xl"><p id="rw-text" aria-live="polite" style="min-height:5rem"></p></div>
+          <div class="step-nav" style="margin-top:0"><button class="tab-btn" id="rw-prev">Previous moment</button><button class="tab-btn" id="rw-next">Next moment</button></div>
+          <p class="v1-note max-w-3xl">The idea that the server rebuilds the world as the shooter saw it comes from <a href="https://www.gabrielgambetta.com/lag-compensation.html">Gabriel Gambetta's article on lag compensation</a>. The arithmetic is Claude's. It assumes equal delay in both directions, 30 ms of smoothing on the client, a target running at 5 meters per second, and a hit when the aim is within 0.25 meters of the target's center.</p>
+        </div>`;
+
+      const rw = { step: 0, ping: 90, on: true };
+      function renderRewind() {
+        const L = rw.ping / 2, I = 30, total = 2 * L + I;
+        const times = [0, L, L + I, total, total];
+        const now = times[rw.step], miss = 5 * total / 1000;
+        const X = t => 90 + t / total * 800;
+        const M = m => 90 + Math.min(m, 1.5) / 1.5 * 700; // meters to pixels
+        const at = (n, on, off = '#334155') => rw.step >= n ? on : off;
+        const ms = v => `${Math.round(v)} ms`;
+        const seen = rw.step >= 2, judged = rw.step === 4;
+        const hit = rw.on || miss <= 0.25;
+        const targetNow = 5 * now / 1000;
+        document.getElementById('rw-ping-out').textContent = ms(rw.ping);
+        document.getElementById('rw-svg').innerHTML = `<svg viewBox="0 0 950 300" role="img" aria-label="Timeline of a snapshot travelling to the client and a shot travelling back, above a strip showing where the target is and where the shooter saw it">
+          <text x="4" y="45" fill="#cbd5e1" font-size="14">Server</text><text x="4" y="135" fill="#cbd5e1" font-size="14">Your client</text>
+          <line x1="90" x2="910" y1="40" y2="40" stroke="#334155" stroke-width="2"/><line x1="90" x2="910" y1="130" y2="130" stroke="#334155" stroke-width="2"/>
+          <line x1="${X(0)}" y1="40" x2="${X(L)}" y2="130" stroke="${at(1, '#10b981')}" stroke-width="2.5"/>
+          <line x1="${X(L)}" y1="130" x2="${X(L + I)}" y2="130" stroke="${at(2, '#a78bfa')}" stroke-width="6"/>
+          <line x1="${X(L + I)}" y1="130" x2="${X(total)}" y2="40" stroke="${at(3, '#38bdf8')}" stroke-width="2.5"/>
+          <circle cx="${X(0)}" cy="40" r="7" fill="#10b981"/><circle cx="${X(L)}" cy="130" r="6" fill="${at(1, '#10b981')}"/>
+          <circle cx="${X(L + I)}" cy="130" r="7" fill="${at(2, '#38bdf8')}"/><circle cx="${X(total)}" cy="40" r="7" fill="${at(3, '#38bdf8')}"/>
+          <text x="${X(0)}" y="22" text-anchor="middle" fill="#94a3b8" font-size="13">0 ms</text>
+          <text x="${X(L) - 8}" y="156" text-anchor="end" fill="${at(1, '#94a3b8')}" font-size="13">${ms(L)}</text>
+          <text x="${X(L + I) + 8}" y="156" fill="${at(2, '#94a3b8')}" font-size="13">${ms(L + I)}, shot fired</text>
+          <text x="${X(total)}" y="22" text-anchor="middle" fill="${at(3, '#94a3b8')}" font-size="13">${ms(total)}</text>
+          ${judged && rw.on ? `<path d="M${X(total) - 12} 34 Q 490 -14 ${X(0) + 14} 34" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 5"/><text x="490" y="62" text-anchor="middle" fill="#f59e0b" font-size="14" font-weight="700">Server rewinds ${ms(total)}</text>` : ''}
+          <line x1="0" x2="950" y1="182" y2="182" stroke="#1e293b"/>
+          <text x="4" y="206" fill="#cbd5e1" font-size="14">Where the target is</text>
+          <line x1="90" x2="910" y1="262" y2="262" stroke="#334155"/>
+          ${seen ? `<circle cx="${M(0)}" cy="242" r="16" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3"/><path d="M${M(0) - 7} 242h14M${M(0)} 235v14" stroke="#38bdf8" stroke-width="2"/><text x="${M(0)}" y="284" text-anchor="middle" fill="#38bdf8" font-size="13">You aim here</text>` : ''}
+          <circle cx="${M(targetNow)}" cy="242" r="12" fill="#f1f5f9"/>
+          <text x="${Math.max(M(targetNow), seen ? 215 : 0)}" y="${seen ? 222 : 284}" text-anchor="middle" fill="#f1f5f9" font-size="13">True position now</text>
+          ${judged ? `<text x="910" y="222" text-anchor="end" font-size="20" font-weight="700" fill="${hit ? '#10b981' : '#f87171'}">${hit ? 'Hit' : 'Miss'}</text>` : ''}</svg>`;
+        document.getElementById('rw-text').textContent = [
+          'The server records where the target is and sends that snapshot to you. The target keeps running.',
+          `The snapshot reaches you ${ms(L)} later. It already describes the past.`,
+          `Your client waits another ${ms(I)} so that it can smooth motion between snapshots. You see the target, aim at it and fire. The target has really moved ${(5 * (L + I) / 1000).toFixed(2)} meters since then.`,
+          `Your shot reaches the server after another ${ms(L)}. In total, ${ms(total)} have passed since the moment you were looking at, and the target is now ${miss.toFixed(2)} meters away from where you aimed.`,
+          rw.on
+            ? `The server goes back ${ms(total)}, to the moment you were looking at, and finds the target under your crosshair. It rewinds to what you saw, not to when you fired. The cost falls on the target, who may already have reached cover on their own screen.`
+            : `The server judges the shot against the present. You aimed perfectly at what you saw, and the target is ${miss.toFixed(2)} meters away. ${hit ? 'The delay is short enough that the shot still lands.' : 'The shot misses, so you would have to aim ahead of the target by a distance that depends on your ping.'}`
+        ][rw.step];
+        document.getElementById('rw-prev').disabled = rw.step === 0;
+        document.getElementById('rw-next').disabled = rw.step === 4;
+      }
+      function bindRewind() {
+        const on = (id, ev, fn) => document.getElementById(id).addEventListener(ev, e => { fn(e.target); renderRewind(); });
+        document.getElementById('rw-ping').value = rw.ping;
+        document.getElementById('rw-on').checked = rw.on;
+        on('rw-ping', 'input', t => { rw.ping = Number(t.value); });
+        on('rw-on', 'change', t => { rw.on = t.checked; rw.step = 4; });
+        on('rw-prev', 'click', () => { rw.step = Math.max(0, rw.step - 1); });
+        on('rw-next', 'click', () => { rw.step = Math.min(4, rw.step + 1); });
+        renderRewind();
+      }
+
+      const rtsSvg = `<svg viewBox="0 0 760 210" class="w-full h-auto"><rect width="760" height="210" fill="#0b1120"/><rect x="20" y="22" width="165" height="68" rx="8" fill="#111827" stroke="#f59e0b" stroke-width="1.5"/><text x="102" y="45" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#f59e0b" font-weight="700">PEER 1 (LOCAL SIM)</text><text x="102" y="63" text-anchor="middle" font-size="9.5" fill="#94a3b8">Fixed-Point + RNG Seed</text><text x="102" y="78" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#10b981">Hash: 0x8C4A</text><rect x="20" y="120" width="165" height="68" rx="8" fill="#111827" stroke="#f59e0b" stroke-width="1.5"/><text x="102" y="143" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#f59e0b" font-weight="700">PEER 2 (LOCAL SIM)</text><text x="102" y="161" text-anchor="middle" font-size="9.5" fill="#94a3b8">Fixed-Point + RNG Seed</text><text x="102" y="176" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#10b981">Hash: 0x8C4A</text><rect x="575" y="22" width="165" height="68" rx="8" fill="#111827" stroke="#f59e0b" stroke-width="1.5"/><text x="657" y="45" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#f59e0b" font-weight="700">PEER 3 (LOCAL SIM)</text><text x="657" y="63" text-anchor="middle" font-size="9.5" fill="#94a3b8">Fixed-Point + RNG Seed</text><text x="657" y="78" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#10b981">Hash: 0x8C4A</text><rect x="575" y="120" width="165" height="68" rx="8" fill="#111827" stroke="#f59e0b" stroke-width="1.5"/><text x="657" y="143" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#f59e0b" font-weight="700">PEER 4 (LOCAL SIM)</text><text x="657" y="161" text-anchor="middle" font-size="9.5" fill="#94a3b8">Fixed-Point + RNG Seed</text><text x="657" y="176" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#10b981">Hash: 0x8C4A</text><line x1="188" y1="56" x2="572" y2="56" stroke="#f59e0b" stroke-width="1.8" class="flow-arrow"/><line x1="188" y1="154" x2="572" y2="154" stroke="#f59e0b" stroke-width="1.8" class="flow-arrow"/><rect x="230" y="74" width="300" height="62" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/><text x="380" y="96" text-anchor="middle" font-family="monospace" font-size="10" fill="#38bdf8" font-weight="700">LOCKSTEP TURN BOUNDARY</text><text x="380" y="114" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#f1f5f9">[Turn N-1] &rarr; [Turn N: Wait All 4] &rarr; [Turn N+1]</text><text x="380" y="129" text-anchor="middle" font-size="8.5" fill="#ef4444">Missing packet &rarr; "Waiting for Players" Stall</text><text x="380" y="42" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#f59e0b">Command-Only Packets (&lt;2 KB/s) • Full State NEVER Sent</text></svg>`;
+
+      let currentNet = 'auth';
+      function renderNetcode() {
+        document.getElementById('netcode-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.getAttribute('data-net') === currentNet));
+        const panel = document.getElementById('netcode-panel');
+
+        if (currentNet === 'auth') {
+          panel.innerHTML = authPanel;
+          bindRewind();
+        } else if (currentNet === 'rts') {
+          panel.innerHTML = `
+            <div class="figure-slot p-3" id="slot-fig-ch6-rts">
+              ${rtsSvg}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="schematic-subcard p-3.5"><strong class="text-amber-400 font-mono-tech">Command-Only (&lt;2 KB/s):</strong> Never transmits 2,000 unit positions—only tiny player intents ("Move Squad 4").</div>
+              <div class="schematic-subcard p-3.5"><strong class="text-sky-400 font-mono-tech">Bit-Identical Determinism:</strong> Fixed-point math + shared RNG seed guarantee zero state drift across all 4 peers.</div>
+              <div class="schematic-subcard p-3.5"><strong class="text-red-400 font-mono-tech">Stall Rule:</strong> All peers must receive Turn N commands before executing; a lagging peer triggers "Waiting for Players".</div>
+            </div>`;
+        } else if (currentNet === 'rollback') {
+          panel.innerHTML = `
+            <div class="schematic-subcard p-5 space-y-3">
+              <div class="flex items-center justify-between"><h4 class="font-bold text-base text-purple-400">Fighting Games: Rollback Netcode (GGPO)</h4><span class="pill-violet px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech">Street Fighter 6 • Guilty Gear</span></div>
+              <p class="text-sm text-slate-300 leading-relaxed">Fighting games require <strong>16.6ms frame-perfect inputs</strong>. Rollback runs your local inputs with <strong>zero delay</strong> while predicting the opponent continues their last input. If a remote packet arrives 3 frames late and contradicts the prediction, the engine rolls back RAM state 3 frames, injects the true input, and fast-forwards 3 frames in <strong>&lt;1ms</strong> before rendering.</p>
+            </div>`;
+        } else {
+          panel.innerHTML = `
+            <div class="schematic-subcard p-5 space-y-3">
+              <div class="flex items-center justify-between"><h4 class="font-bold text-base text-emerald-400">MMO Sharding + ACID Microservices</h4><span class="pill-emerald px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech">Agones / K8s + Postgres / Redis</span></div>
+              <p class="text-sm text-slate-300 leading-relaxed">Massive worlds split into <strong>sharded Zone Servers</strong> and ephemeral <strong>Dungeon Pods</strong> orchestrated by Agones (Kubernetes) or AWS GameLift. Real-time combat runs in-RAM over 64Hz UDP, while persistent inventory, currency, and auctions are isolated in stateless <strong>ACID microservices</strong> (Postgres/Spanner) so crashes never duplicate items.</p>
+            </div>`;
+        }
+      }
+      document.getElementById('netcode-tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        currentNet = b.getAttribute('data-net');
+        renderNetcode();
+      }));
+      renderNetcode();
+
+
+      /* ======================================================================
+         CHAPTERS 7 AND 8: BENCHMARKS AND EVALUATION DESIGN
+         ====================================================================== */
+      // rows: [label, value, { small, max, alt, show }]. Track width follows max, so unequal maxima stay comparable.
+      function hbars(rows, { top = 100, ticks = [] } = {}) {
+        const dec = rows.some(r => r[1] % 1) ? 1 : 0;
+        return `<div class="hb">${rows.map(([label, v, o = {}]) => {
+          const max = o.max || top;
+          return `<div class="hb-row"><span>${label}${o.small ? `<small>${o.small}</small>` : ''}</span>
+            <div class="hb-track" style="width:${max / top * 100}%"><div class="hb-fill ${o.alt ? 'alt' : ''}" style="width:${v / max * 100}%"></div>${ticks.map(t => `<i class="hb-tick" style="left:${t}%"></i>`).join('')}</div>
+            <span class="hb-val">${o.show || v.toFixed(dec)}</span></div>`;
+        }).join('')}</div>`;
+      }
+      const flow4 = steps => `<div class="flow4">${steps.map(([t, d]) => `<div><b>${t}</b><p>${d}</p></div>`).join('')}</div>`;
+
+      document.getElementById('ch7-mentions').innerHTML = hbars([
+        ['GameDevBench', 18], ['OpenGame-Bench', 16], ['GameCraft-Bench', 15], ['WebGameBench', 14],
+        ['GameEngineBench', 11], ['CEGame-Bench', 3], ['AAAWorld', 1]
+      ], { top: 24 });
+
+      const benches = [
+        { tab: 'GameDevBench', sub: 'The best known', title: 'GameDevBench asks for one change to an existing project',
+          intro: 'It works like SWE-bench for the Godot engine. The model gets a project with its art already made, plus an instruction, and must edit the code and scenes.',
+          flow: [['Collect tutorials', 'The authors took 57 popular YouTube tutorials and 31 web tutorials that came with openly licensed code.'],
+            ['Draft with an agent', 'A coding agent turned them into tasks with tests. Another pass fixed vague wording and weak tests.'],
+            ['Check by hand', 'Eight annotators reviewed the tasks, five of them with game development experience.'],
+            ['Release 333 tasks', 'There are 154 base tasks and 179 variants. A typical solution changes about 5 files and 114 lines.']],
+          scoreT: 'Tests inside the engine decide pass or fail',
+          score: '<p>Each task has hidden conditions that Godot checks while the project runs, such as a physics value or the shape of an object. The score is the share of tasks solved on the first try. No model acts as a judge.</p><p>This makes it the easiest of the three to trust and repeat. It also means it cannot say whether a game looks good or is fun.</p>',
+          bestT: 'Best models, percent of tasks solved',
+          best: hbars([['Opus 5.5', 70.6], ['GPT-6.1 Sol', 70.0], ['GPT-6 Astra', 68.8], ['Fable 5', 67.3], ['GPT-5.6 Sol', 63.7]]),
+          bestNote: 'The margin on the top score is about 5 points either way, so the first four are effectively tied.',
+          gapT: 'Visual work is the weak spot',
+          gap: hbars([['Gameplay', 51.4], ['3D graphics', 38.4], ['2D graphics', 33.0], ['Interface', 32.0]]),
+          gapP: '<p>This breakdown averages eight older agents, because the paper gives none for the current leaders. Common faults are choosing the wrong sprite or frame, putting an object in the wrong place in the scene, and leaving out the signal that connects two parts.</p><p>It never asks a model to make art, so mesh, rig and animation skills are not tested at all.</p>',
+          src: 'Sources: <a href="https://arxiv.org/abs/2602.11103">paper</a> for the method and the skill breakdown, <a href="https://waynechi.com/gamedevbench">leaderboard</a> updated December 18, 2026 for the model scores.' },
+        { tab: 'CEGame-Bench', sub: 'Unity, Unreal and three more engines', title: 'CEGame-Bench asks for a complete game in a real engine',
+          intro: 'The model gets an empty project, licensed assets and a design document. It has one hour to build a game that a hidden tester can play from start to finish.',
+          flow: [['Write the design', 'Annotators wrote 50 design documents, ten per engine. 33 adapt open source games and 17 are original.'],
+            ['Build a reference', 'Engineers working with coding agents built each game in 6 to 14 hours, which proves it can be done.'],
+            ['Break it on purpose', 'The tester must catch four sabotaged versions of each game and accept a second correct version.'],
+            ['Freeze the task', 'A task is kept only if the reference scores at least 90 and the empty project scores 6 or less.']],
+          scoreT: 'A hidden tester plays the game',
+          score: '<p>The tester sends real key presses, reads the game state and checks it against the document. A task has about 47 checks. It also quits and reopens the game to see whether the save survived.</p><p>90 of the 100 points come from running the game. A vision model judges only the last 10, for presentation, and those are capped if the game cannot be finished.</p>',
+          bestT: 'Best models, points out of 100',
+          best: hbars([['Reference games', 96.4, { alt: true, small: 'engineers with agents' }], ['GPT-6 Astra', 71.4], ['GPT-5.6 Sol', 45.3], ['DeepSeek V4 Pro', 41.6], ['Opus 5', 41.5], ['Kimi K3', 27.9]]),
+          bestNote: 'Models ran in different agent tools, which moved DeepSeek by about 20 points on some engines. Opus 5.5 and GPT-6.1 Sol were not tested.',
+          gapT: 'Where GPT-6 Astra loses its points',
+          gap: hbars([['Builds and opens', 9.9, { max: 10, show: '9.9/10' }], ['Complete content', 21.3, { max: 30, show: '21/30' }], ['Rules work', 13.9, { max: 20, show: '14/20' }], ['Restart and save', 13.1, { max: 20, show: '13/20' }], ['Feedback to player', 6.8, { max: 10, show: '6.8/10' }], ['Presentation', 6.5, { max: 10, show: '6.5/10' }]], { top: 30 }),
+          gapP: '<p>A longer track means the item is worth more points. Building is almost solved, and the losses are in play. Across all models only 16% of runs reach the ending, and 4% are fully solved.</p><p>Weak models leave out content. Middling ones get the rules wrong. Strong ones break on restarts, saves and transitions.</p>',
+          src: 'Source: <a href="https://arxiv.org/abs/2610.26098">paper</a>, October 2026. It is also in your post-training atlas.' },
+        { tab: 'AAAWorld', sub: 'Compared with real AAA games', title: 'AAAWorld asks for a scene inspired by a commercial game',
+          intro: 'The model gets one prompt that names a game on Steam and asks for an original browser game with the same core mechanics. People then play the result and compare it with the real game.',
+          flow: [['Pick real games', 'The pool holds 1,001 Steam games from 2016 to 2025 across 15 genres.'],
+            ['Sort by difficulty', '135 tasks are public. The other 866 are held back and rotated. Only 44 of the public ones point to AAA games.'],
+            ['Generate', 'Each model builds a small Three.js scene in the browser. Nobody expects a full game.'],
+            ['Have people play', '63 trained annotators gave 11,794 ratings to 979 versions, with at least ten ratings each.']],
+          scoreT: 'People say how close it comes',
+          score: '<p>The main score runs from 0 to 100. Below 50 means clearly worse than similar games. From 50 to 74 there is a recognizable game with clear gaps. From 75 it is close to the real one, within the size of the scene.</p><p>Players also grade stability, playability, visuals and response to input. A separate automatic score exists, but it agrees poorly with people.</p>',
+          bestT: 'Best models on the hardest 15 tasks, human score',
+          best: hbars([['Fable 5.2', 48.1], ['Opus 5.5', 46.7], ['GPT-6.2 Astra', 45.0], ['GPT-6 Astra', 41.9], ['Gemini 4 Neon', 38.2]], { ticks: [50, 75] }),
+          bestNote: 'The thin lines mark 50 and 75. No model reaches 50 at any difficulty level.',
+          gapT: 'Automatic checks are far too generous',
+          gap: hbars([['Automatic score', 84.8, { alt: true }], ['Human score', 39.9]], { ticks: [50, 75] }),
+          gapP: '<p>Both bars average the same 979 versions. The two scores barely agree on which games are better either, with a rank correlation of 0.17. Most builds run and tick the boxes, yet they are not good to play.</p><p>For the same model and difficulty group, copying a AAA game scored 3.3 points lower than copying a smaller one.</p>',
+          src: 'Source: <a href="https://arxiv.org/abs/2611.38800">paper</a>, version of December 16, 2026.' }
+      ];
+      const ch7Tabs = document.getElementById('ch7-tabs');
+      ch7Tabs.innerHTML = benches.map((b, i) => `<button class="tab-btn px-4 py-3 rounded-lg text-left" data-b="${i}"><span class="block text-base font-bold">${b.tab}</span><span class="block text-sm">${b.sub}</span></button>`).join('');
+      function renderBench(i) {
+        ch7Tabs.querySelectorAll('button').forEach((el, k) => { el.classList.toggle('active', k === i); el.setAttribute('aria-pressed', k === i); });
+        const b = benches[i];
+        document.getElementById('ch7-panel').innerHTML = `<div class="prose-v1">
+          <h3 style="font-size:1.5rem">${b.title}</h3><p style="max-width:46rem">${b.intro}</p>
+          <h4 style="margin:1.4rem 0 .8rem">How the dataset was made</h4>${flow4(b.flow)}
+          <div class="two-col" style="margin-top:2rem">
+            <div><h3>${b.scoreT}</h3>${b.score}</div>
+            <div><h3>${b.bestT}</h3>${b.best}<p class="v1-note" style="margin-top:.9rem">${b.bestNote}</p></div>
+            <div><h3>${b.gapT}</h3>${b.gap}</div>
+            <div>${b.gapP}</div>
+          </div>
+          <p class="v1-note" style="margin-top:1rem">${b.src}</p></div>`;
+      }
+      ch7Tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) renderBench(Number(b.dataset.b)); });
+      renderBench(0);
+
+      // BlenderArena Table 2, in the paper's model order.
+      const stageModels = ['GPT-6 Astra', 'Gemini 4 Argon', 'GPT-6.1 Sol', 'Opus 5.5', 'DeepSeek 4.1 Flash', 'Sonnet 5.5', 'GPT-6 Luna'];
+      const stageRows = [
+        ['Model from a brief', 'mesh', [75.4, 76.4, 77.2, 43.1, 68.1, 72.6, 58.9]],
+        ['Retopology and LODs', 'lighter mesh', [70.7, 71.7, 70.9, 79.5, 68.3, 67.5, 64.4]],
+        ['UV layout', 'flat map for textures', [85.9, 85.9, 87.7, 80.0, 23.2, 31.8, 21.8]],
+        ['Fit a skeleton', 'rig', [72.7, 82.0, 69.9, 73.4, 64.9, 66.7, 63.4]],
+        ['Skin weights', 'attach mesh to bones', [77.2, 89.0, 77.3, 66.5, 64.5, 64.1, 52.0]],
+        ['Move animation to a new skeleton', 'retargeting', [32.2, 15.1, 31.1, 30.4, 23.9, 34.3, 11.4]],
+        ['Playable character', 'joining it together', [65.6, 72.2, 64.7, 65.0, 66.9, 54.4, 53.4]]
+      ];
+      const stagePicks = [['Best of seven models', -1], ['GPT-6 Astra', 0], ['Gemini 4 Argon', 1], ['Opus 5.5', 3]];
+      const ch8Models = document.getElementById('ch8-models');
+      ch8Models.innerHTML = stagePicks.map(([n], i) => `<button class="tab-btn px-3 py-2 rounded-lg text-sm" data-m="${i}">${n}</button>`).join('');
+      function renderStages(i) {
+        const [name, m] = stagePicks[i];
+        ch8Models.querySelectorAll('button').forEach((el, k) => { el.classList.toggle('active', k === i); el.setAttribute('aria-pressed', k === i); });
+        document.getElementById('ch8-stages').innerHTML = hbars(stageRows.map(([label, small, v]) => {
+          const x = m < 0 ? Math.max(...v) : v[m];
+          return [label, x, { small: m < 0 ? `${small}, ${stageModels[v.indexOf(x)]}` : small }];
+        }));
+        document.getElementById('ch8-stage-note').textContent = m < 0
+          ? 'Four different models lead the seven stages. Even picking the best one each time, moving an animation to a new skeleton reaches only 34.3.'
+          : `${name} gets its lowest score for moving an animation to a new skeleton. An average over the stages would hide that.`;
+      }
+      ch8Models.addEventListener('click', e => { const b = e.target.closest('button'); if (b) renderStages(Number(b.dataset.m)); });
+      renderStages(0);
+
+      document.getElementById('ch8-import').innerHTML = hbars([['3D scenes', 93.1], ['3D objects', 76.5], ['Cutscene video', 74.4], ['Audio', 54.6], ['Animation', 45.1]]);
+      document.getElementById('ch8-loop').innerHTML = hbars([['One prompt', 29.7], ['Agent that builds and runs', 52.2], ['Agent plus a playtester', 66.8]]);
+
+      const chP = document.getElementById('ch8-p'), chN = document.getElementById('ch8-n');
+      function renderChain() {
+        const p = Number(chP.value) / 100, n = Number(chN.value);
+        const X = k => 60 + (k - 1) * 82, Y = v => 270 - v * 240;
+        const pts = Array.from({ length: n }, (_, k) => [X(k + 1), Y(p ** (k + 1))]);
+        const end = Math.round(p ** n * 100);
+        document.getElementById('ch8-p-o').textContent = `${chP.value}%`;
+        document.getElementById('ch8-n-o').textContent = n;
+        document.getElementById('ch8-chain').innerHTML = `<svg viewBox="0 0 880 320" role="img" aria-label="Share of chains with every stage passed so far. ${end} percent after ${n} stages.">
+          ${[0, .25, .5, .75, 1].map(v => `<line x1="60" x2="800" y1="${Y(v)}" y2="${Y(v)}" stroke="#1e293b"/><text x="50" y="${Y(v) + 5}" text-anchor="end" font-size="14" fill="#94a3b8">${v * 100}%</text>`).join('')}
+          ${Array.from({ length: 10 }, (_, k) => `<text x="${X(k + 1)}" y="292" text-anchor="middle" font-size="14" fill="#94a3b8">${k + 1}</text>`).join('')}
+          <text x="430" y="314" text-anchor="middle" font-size="14" fill="#94a3b8">Stages completed</text>
+          <polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="#3987e5" stroke-width="2.5"/>
+          ${pts.map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="5" fill="#3987e5" stroke="#111827" stroke-width="2"><title>${k + 1} stages: ${Math.round(p ** (k + 1) * 100)}%</title></circle>`).join('')}
+          <text x="${pts[n - 1][0] + 12}" y="${pts[n - 1][1] + 5}" font-size="17" font-weight="700" fill="#f1f5f9">${end}%</text>
+          ${[[1, .742], [5.5, .514]].map(([k, v]) => `<path d="M${X(k)} ${Y(v) - 8}l8 8l-8 8l-8 -8z" fill="#d97706" stroke="#111827" stroke-width="2"><title>GameEvoBench: ${(v * 100).toFixed(1)}%</title></path>`).join('')}
+          <g font-size="14" fill="#cbd5e1"><circle cx="610" cy="16" r="5" fill="#3987e5"/><text x="622" y="21">Your sliders</text><path d="M722 8l8 8l-8 8l-8 -8z" fill="#d97706"/><text x="736" y="21">GameEvoBench</text></g>
+        </svg>`;
+        document.getElementById('ch8-chain-note').textContent = `With ${chP.value}% success at each of ${n} stages, ${end}% of games would get through all of them. In GameEvoBench, 74.2% of the games passed the first stage and 51.4% passed every stage.`;
+      }
+      [chP, chN].forEach(el => el.addEventListener('input', renderChain));
+      renderChain();
+
+    })();
+  </script>
+
+</body></html>
