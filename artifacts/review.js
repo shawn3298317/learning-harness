@@ -545,7 +545,7 @@
       pin.className = 'pin';
       pin.textContent = String(idx + 1);
       pin.title = note.comment;
-      pin.style.left = `${Math.min(window.innerWidth - 28, Math.max(4, r.right - 12))}px`;
+      pin.style.left = `${Math.min(window.innerWidth - 28, Math.max(4, r.right + 2))}px`;
       pin.style.top = `${Math.max(4, r.top - 10)}px`;
       pin.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -629,6 +629,7 @@
     hideQuotePill();
     const { target } = draft;
     positionHover(target);
+    hoverTag.style.display = 'none'; // the box names the component, and the label would cover the text above it
     const { componentKind, selector, ariaLabel, text, view } = fields;
     const parentTarget = findParentSemanticTarget(target);
     const badge = formatViewBadge(view);
@@ -920,7 +921,7 @@
         .note-snip { font-size: 11.5px; color: #94a3b8; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .note-comment { font-size: 12.5px; color: #f8fafc; line-height: 1.4; white-space: pre-wrap; }
         .empty { font-size: 12.5px; color: #94a3b8; line-height: 1.5; padding: 12px 4px; }
-        .toast { position: fixed; right: 16px; bottom: 68px; pointer-events: none; background: #0f172a; border: 1px solid #38bdf8; color: #e0f2fe; padding: 7px 11px; border-radius: 8px; font-size: 12px; opacity: 0; transform: translateY(6px); transition: all 140ms ease; }
+        .toast { position: fixed; left: 16px; bottom: 16px; pointer-events: none; background: #0f172a; border: 1px solid #38bdf8; color: #e0f2fe; padding: 7px 11px; border-radius: 8px; font-size: 12px; opacity: 0; transform: translateY(6px); transition: all 140ms ease; }
         .toast.show { opacity: 1; transform: translateY(0); }
       </style>
       <div class="hover-box"></div>
