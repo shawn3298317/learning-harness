@@ -17,7 +17,20 @@ HTML learning artifacts, served from one Cloudflare Workers site. The index is a
    <meta name="thumbnail" content="img/cover.jpg">
    ```
 
-3. Keep only web files in the folder. Move notes, scripts and hidden files to `sources/`. The build fails and names any file it rejects.
+3. Include the dormant review layer before `</body>` so live pages support component commenting and Markdown copy for agents:
+
+   ```html
+   <script src="/review.js" defer></script>
+   ```
+
+4. Keep only web files in the folder. Move notes, scripts and hidden files to `sources/`. The build fails and names any file or missing review script it rejects.
+
+## Review mode
+
+Pages stay clean for public readers until you opt in on your browser with `?review` in the URL or `Alt+Shift+A` (remembered in `localStorage`; press `×` on the bar to hide while keeping saved notes).
+
+- **Browse / Pick** (`Space` toggles, or `Alt+Click` to quick-pick from Browse mode): keep interactive tabs and sliders clickable, then pick any visual component or highlight text to quote it.
+- **Copy Markdown** (`Alt+Shift+C` or the bar button): copies all notes for the current route with the repo file path, active tab/step/slider state, component selector or text quote, and comment.
 
 ## Preview locally
 

@@ -1,13 +1,24 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = join(import.meta.dirname, 'artifacts');
 const allowed = new Set('html css js mjs json svg png jpg jpeg webp avif gif ico woff2 mp4 webm glb txt'.split(' ').map((e) => `.${e}`));
+const rootAllowed = new Set(['index.html', '404.html', 'review.js', '.DS_Store']);
 // Source text is already entity-encoded, so a "&" that starts an entity stays as it is.
 const escape = (s) => s.replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function readArtifact(slug) {
-  const fail = (problem) => { console.error(`artifacts/${slug}: ${problem}`); process.exit(1); };
+function hasReviewScript(html) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+  for (const [tag] of withoutComments.matchAll(/<script\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const hasSrc = /\bsrc\s*=\s*(?:"\/review\.js"|'\/review\.js')/i.test(tag);
+    const hasDefer = /\bdefer\b/i.test(tag);
+    if (hasSrc && hasDefer) return true;
+  }
+  return false;
+}
+
+function readArtifact(root, slug) {
+  const fail = (problem) => { throw new Error(`artifacts/${slug}: ${problem}`); };
   if (!/^[a-z0-9-]+$/.test(slug)) fail('folder name must be lowercase letters, digits and hyphens');
   const dir = join(root, slug);
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
@@ -15,8 +26,10 @@ function readArtifact(slug) {
     const published = !entry.name.startsWith('.') && (entry.isDirectory() || (entry.isFile() && allowed.has(extname(entry.name).toLowerCase())));
     if (!published) fail(`${join(entry.parentPath, entry.name).slice(dir.length + 1)} is not a web file; move it to sources/`);
   }
-  if (!existsSync(join(dir, 'index.html'))) fail('missing index.html');
-  const head = readFileSync(join(dir, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '').split(/<\/head>/i)[0];
+  const indexPath = join(dir, 'index.html');
+  if (!existsSync(indexPath)) fail('missing index.html');
+  const html = readFileSync(indexPath, 'utf8');
+  const head = html.replace(/<!--[\s\S]*?-->/g, '').split(/<\/head>/i)[0];
   const meta = {};
   for (const [tag] of head.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
     const attrs = Object.fromEntries([...tag.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3]]));
@@ -26,6 +39,7 @@ function readArtifact(slug) {
   const { description, thumbnail } = meta;
   if (!title) fail('index.html has no <title>');
   if (!description) fail('index.html has no <meta name="description" content="...">');
+  if (!hasReviewScript(html)) fail('index.html must include <script src="/review.js" defer></script>');
   if (thumbnail) {
     const file = resolve(dir, thumbnail.replace(/&amp;/g, '&'));
     if (!file.startsWith(dir + sep) || !statSync(file, { throwIfNoEntry: false })?.isFile()) fail(`thumbnail ${thumbnail} does not exist in the folder`);
@@ -33,19 +47,20 @@ function readArtifact(slug) {
   return { slug, title, description, thumbnail };
 }
 
-const entries = readdirSync(root, { withFileTypes: true });
-const stray = entries.find((e) => !e.isDirectory() && !['index.html', '404.html', '.DS_Store'].includes(e.name));
-if (stray) { console.error(`artifacts/${stray.name}: move it into an artifact folder or to sources/`); process.exit(1); }
+export function buildIndex(root = join(import.meta.dirname, 'artifacts')) {
+  const entries = readdirSync(root, { withFileTypes: true });
+  const stray = entries.find((e) => !e.isDirectory() && !rootAllowed.has(e.name));
+  if (stray) throw new Error(`artifacts/${stray.name}: move it into an artifact folder or to sources/`);
 
-const artifacts = entries.filter((e) => e.isDirectory()).map((e) => readArtifact(e.name))
-  .sort((a, b) => a.title.localeCompare(b.title));
+  const artifacts = entries.filter((e) => e.isDirectory()).map((e) => readArtifact(root, e.name))
+    .sort((a, b) => a.title.localeCompare(b.title));
 
-const card = ({ slug, title, description, thumbnail }) => {
-  const src = thumbnail && `./${slug}/${thumbnail.replace(/&amp;/g, '&').split('/').map(encodeURIComponent).join('/')}`;
-  return `<li><a href="./${slug}/">${src ? `<img class="thumb" src="${src}" alt="">` : '<div class="thumb"></div>'}<h2>${escape(title)}</h2><p>${escape(description)}</p></a></li>`;
-};
+  const card = ({ slug, title, description, thumbnail }) => {
+    const src = thumbnail && `./${slug}/${thumbnail.replace(/&amp;/g, '&').split('/').map(encodeURIComponent).join('/')}`;
+    return `<li><a href="./${slug}/">${src ? `<img class="thumb" src="${src}" alt="">` : '<div class="thumb"></div>'}<h2>${escape(title)}</h2><p>${escape(description)}</p></a></li>`;
+  };
 
-writeFileSync(join(root, 'index.html'), `<!DOCTYPE html>
+  writeFileSync(join(root, 'index.html'), `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Learning artifacts</title>
 <style>
 :root{color-scheme:dark;--bg-page:#090e17;--bg-card:#111827;--bg-card-2:#0f172a;--border-subtle:#1e293b;--border-strong:#334155;--text-primary:#f1f5f9;--text-secondary:#94a3b8;--cyan:#38bdf8}
@@ -59,5 +74,16 @@ h2{margin:1rem 1.25rem .5rem;font-size:1.125rem;line-height:1.35}p{margin:0 1.25
 </style></head>
 <body><main><h1>Learning artifacts</h1><ul>
 ${artifacts.map(card).join('\n')}
-</ul></main></body></html>
+</ul></main><script src="/review.js" defer></script></body></html>
 `);
+  return artifacts;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    buildIndex();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+}
