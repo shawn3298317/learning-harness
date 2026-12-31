@@ -4,6 +4,7 @@ HTML learning artifacts, served from one Cloudflare Pages site. The index is at 
 
 - `artifacts/` is the Pages output directory. **Everything in it is public.**
 - `sources/` holds working material. The site does not serve it, but this repo is public.
+  Original images in `source-images/` folders use Git LFS. Run `git lfs install` once before you clone to get them.
 
 ## Add an artifact
 
