@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 
-const root = join(import.meta.dirname, 'artifacts');
+const root = process.argv[2] ?? join(import.meta.dirname, 'artifacts');
 const allowed = new Set('html css js mjs json svg png jpg jpeg webp avif gif ico woff2 mp4 webm glb txt'.split(' ').map((e) => `.${e}`));
+const reviewTag = '<script src="/review.js" defer></script>';
 // Source text is already entity-encoded, so a "&" that starts an entity stays as it is.
 const escape = (s) => s.replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -16,7 +17,8 @@ function readArtifact(slug) {
     if (!published) fail(`${join(entry.parentPath, entry.name).slice(dir.length + 1)} is not a web file; move it to sources/`);
   }
   if (!existsSync(join(dir, 'index.html'))) fail('missing index.html');
-  const head = readFileSync(join(dir, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '').split(/<\/head>/i)[0];
+  const html = readFileSync(join(dir, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const head = html.split(/<\/head>/i)[0];
   const meta = {};
   for (const [tag] of head.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
     const attrs = Object.fromEntries([...tag.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3]]));
@@ -26,6 +28,7 @@ function readArtifact(slug) {
   const { description, thumbnail } = meta;
   if (!title) fail('index.html has no <title>');
   if (!description) fail('index.html has no <meta name="description" content="...">');
+  if (!html.includes(reviewTag)) fail(`index.html must include ${reviewTag}`);
   if (thumbnail) {
     const file = resolve(dir, thumbnail.replace(/&amp;/g, '&'));
     if (!file.startsWith(dir + sep) || !statSync(file, { throwIfNoEntry: false })?.isFile()) fail(`thumbnail ${thumbnail} does not exist in the folder`);
@@ -34,7 +37,7 @@ function readArtifact(slug) {
 }
 
 const entries = readdirSync(root, { withFileTypes: true });
-const stray = entries.find((e) => !e.isDirectory() && !['index.html', '404.html', '.DS_Store'].includes(e.name));
+const stray = entries.find((e) => !e.isDirectory() && !['index.html', '404.html', 'review.js', '.DS_Store'].includes(e.name));
 if (stray) { console.error(`artifacts/${stray.name}: move it into an artifact folder or to sources/`); process.exit(1); }
 
 const artifacts = entries.filter((e) => e.isDirectory()).map((e) => readArtifact(e.name))
@@ -59,5 +62,5 @@ h2{margin:1rem 1.25rem .5rem;font-size:1.125rem;line-height:1.35}p{margin:0 1.25
 </style></head>
 <body><main><h1>Learning artifacts</h1><ul>
 ${artifacts.map(card).join('\n')}
-</ul></main></body></html>
+</ul></main>${reviewTag}</body></html>
 `);
