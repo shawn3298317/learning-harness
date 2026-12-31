@@ -5,11 +5,6 @@
   const NOTES_PREFIX = 'lh-review:notes:';
   const ROOT_ID = 'lh-review-root';
 
-  const SVG_PRIMITIVES = new Set([
-    'rect', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-    'text', 'tspan', 'g', 'use', 'defs', 'clippath', 'marker',
-  ]);
-
   // In priority order: a stage card is also a subcard.
   const CLASS_KINDS = {
     'hb-row': 'bar-chart row',
@@ -86,26 +81,12 @@
   function snapToSemanticTarget(rawEl) {
     if (!rawEl || rawEl.nodeType !== 1) return { target: null, clickedTag: null };
     const rawTag = (rawEl.tagName || '').toLowerCase();
-    let cur = rawEl;
-
-    // SVG primitives snap to their labeled SVG or its id-bearing wrapper (e.g. #frame-lanes).
-    if (SVG_PRIMITIVES.has(rawTag) || rawTag === 'svg') {
-      let svgEl = rawTag === 'svg' ? rawEl : null;
-      while (cur && cur.nodeType === 1) {
-        const t = (cur.tagName || '').toLowerCase();
-        if (t === 'svg') {
-          svgEl = cur;
-          break;
-        }
-        cur = cur.parentElement;
-      }
-      if (svgEl) {
-        const p = svgEl.parentElement;
-        if (p && (p.id || isSemanticContainer(p))) {
-          return { target: p, clickedTag: rawTag };
-        }
-        return { target: svgEl, clickedTag: rawTag };
-      }
+    // Anything drawn inside an SVG snaps to the SVG, or to a wrapper that has an id or is a component.
+    const svgEl = rawEl.closest('svg');
+    if (svgEl) {
+      const p = svgEl.parentElement;
+      const target = p && (p.id || isSemanticContainer(p)) ? p : svgEl;
+      return { target, clickedTag: rawTag };
     }
 
     if (rawTag === 'img') {
@@ -117,7 +98,7 @@
       return { target: rawEl, clickedTag: 'img' };
     }
 
-    cur = rawEl;
+    let cur = rawEl;
     while (cur && cur.nodeType === 1) {
       if (isSemanticContainer(cur)) {
         return { target: cur, clickedTag: cur === rawEl ? null : rawTag };
@@ -947,8 +928,8 @@
       <div class="pins"></div>
       <button type="button" class="quote-pill" data-act="quote-now">Quote &amp; comment</button>
       <div class="drawer"></div>
-      <div class="composer"></div>
       <div class="toolbar"></div>
+      <div class="composer"></div>
       <div class="toast" role="status" aria-live="polite"></div>
     `;
 
@@ -966,7 +947,7 @@
 
     shadow.addEventListener('click', onShadowClick);
     shadow.addEventListener('keydown', onShadowKeyDown);
-    // Keep the page's text selection intact until the Quote button click reads it.
+    // Pressing the Quote button must not clear the selection the user is looking at.
     quotePillEl.addEventListener('mousedown', (e) => e.preventDefault());
     document.addEventListener('mousemove', onPointerMove, true);
     document.addEventListener('click', onDocumentClick, true);
