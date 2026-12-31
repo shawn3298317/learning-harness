@@ -30,3 +30,5 @@ The build writes `artifacts/index.html`, which git ignores. It needs Node 22 or 
 ## Deployment
 
 Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy`. `wrangler.jsonc` sets the build command, the published directory and the not-found page, so the dashboard needs no build command.
+
+Every push to another branch gets its own public preview through `npx wrangler preview`. That command fails without the `previews` block in `wrangler.jsonc`, even though the block is empty.
