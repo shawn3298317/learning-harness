@@ -11,11 +11,13 @@ A stage can be the entry point. With a seed page in hand, start at stage 3. To a
 
 ## 1. Calibrate
 
-- Read any saved memory or profile you have for the learner's background and learning preferences. Ask only about what it does not cover. State what you inferred so they can correct it.
+- Read any saved memory or profile you have for the learner's background and learning preferences. State what you inferred so they can correct it.
+- Interview the learner when their goal, depth or known domain is still unclear. Ask one question at a time, offer your best guess with each, and skip what the profile or the request already answers.
+- When the intent needs harder questioning, invoke the `poteto-mode` skill from pstack (`/pstack:poteto-mode` in Claude Code) to challenge it and pin it down. If it is not installed, continue the interview yourself.
 - Collect one real artifact from the domain (screenshot, repo, video) and the learner's current beliefs as claims that can be proved wrong.
 - Answer each claim first: right, partly right or wrong, with a source.
 
-Done when you can name the chapters that need depth, the ones that need little, and the known domain that analogies will draw on.
+Done when the learner has confirmed a one-sentence goal, and you can name the chapters that need depth, the ones that need little, and the known domain that analogies will draw on.
 
 ## 2. Outline the domain
 
