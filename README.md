@@ -3,7 +3,7 @@
 HTML learning artifacts, served from one Cloudflare Pages site. The index is at `/` and each artifact is at `/<folder-name>/`.
 
 - `artifacts/` is the Pages output directory. **Everything in it is public.**
-- `sources/` holds unpublished working material.
+- `sources/` holds working material. The site does not serve it, but this repo is public.
 
 ## Add an artifact
 
