@@ -25,6 +25,12 @@ HTML learning artifacts, served from one Cloudflare Workers site. The index is a
 
 4. Keep only web files in the folder. Move notes, scripts and hidden files to `sources/`. The build fails and names any file or missing review script it rejects.
 
+## Agent skills
+
+Project skills live in `.agents/skills/` and follow the open [Agent Skills](https://agentskills.io/specification) format, so any tool that supports it can use them. Edit them there. `.claude/skills/` holds only symlinks, because Claude Code looks in that folder.
+
+- `domain-onboarding` builds or extends a learning page for an unfamiliar domain. It is a draft.
+
 ## Review mode
 
 Pages stay clean for public readers until you opt in on your browser with `?review` in the URL or `Alt+Shift+A` (remembered in `localStorage`; press `×` on the bar to hide while keeping saved notes).
