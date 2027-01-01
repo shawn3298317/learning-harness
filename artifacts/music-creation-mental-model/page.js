@@ -1,5 +1,5 @@
 (() => {
-  const E = window.Engine, $ = id => document.getElementById(id);
+  const E = window.Engine, F = window.Figures, $ = id => document.getElementById(id);
   const pressed = (box, i) => [...box.querySelectorAll('button')].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
 
   /* ---------- player: one sound at a time ---------- */
@@ -34,10 +34,21 @@
     ['Master', 'final polish and check', 'the stereo mix', 'the file that gets released, usually 24-bit', 'a mastering engineer, ideally someone who has not heard the song before', 'Small changes to overall tone and loudness help the song hold up beside others and across an album. A master cannot repair a poor mix, because the parts are already fused.', 'This is the release build and certification. You check it on every target device, and you no longer edit individual assets.'],
     ['Release', 'distributor, then Spotify', 'the master, cover art, credits and splits', 'a song page that listeners can play', 'a distributor or label, and the artist', 'Spotify tells artists to <a href="https://support.spotify.com/us/artists/article/getting-music-on-spotify/">work with a distributor</a>, which delivers the music and pays the royalties. Pitch the song to Spotify’s editors <a href="https://support.spotify.com/us/artists/article/pitching-music-to-playlist-editors/">at least seven days before release</a>, and it will also reach your followers’ Release Radar. A play counts <a href="https://support.spotify.com/us/artists/article/how-we-count-streams/">after 30 seconds</a>, and a track earns recording royalties only once it has <a href="https://support.spotify.com/us/artists/article/track-monetization-eligibility/">1,000 streams in the past 12 months</a>.', 'This is publishing through a store that accepts builds only from approved publishers. The metadata matters, because wrong credits send the money to the wrong person.'],
   ];
-  $('map').innerHTML = STAGES.map((s, i) => `<button><b>${i + 1}. ${s[0]}</b><small>${s[1]}</small></button>`).join('');
+  // What each stage looks like: the small picture on its button, and the large figure with its caption
+  const img = (n, w, h, alt) => `<img src="img/stage-${n}.jpg" width="${w}" height="${h}" alt="${alt}">`, thumb = n => img(n, 1, 1, ''), pinned = x => `<div class="pinned">${x}</div>`, drawn = x => `<div class="fig">${x}</div>`;
+  const LOOK = [
+    [thumb('write'), pinned(img('write', 792, 441, 'Illustration of a notebook with a pen, a metronome and an acoustic guitar')), 'Paper, a steady beat and one instrument are enough. If the song does not work here, later stages will not save it.'],
+    [F.mini.arrange, drawn(F.arrange()), 'This example plan reads from left to right, like a level’s intensity curve. Parts are held back in the verses so that the chorus feels bigger.'],
+    [thumb('rooms'), pinned(img('rooms', 822, 420, 'Floor plan of a studio, with a drum kit and a singer in rooms of their own, and amplifiers and guitars in the main room') + [['17%', '68%', 'The drums have their own room'], ['50%', '32%', 'Amplifiers'], ['56%', '86%', 'Guitars'], ['84%', '68%', 'The singer has a separate room']].map(([x, y, t]) => `<span style="left:${x};top:${y}">${t}</span>`).join('')), 'Walls stop the drums from reaching the singer’s microphone. That is how a real session gets clean parts, which splitting a finished song can only estimate.'],
+    [thumb('pitch'), `<div class="pair">${pinned(img('comp', 832, 448, 'Editing screen with five takes. One boxed phrase from each take is copied into the bottom row, called the master comp'))}${pinned(img('pitch', 822, 448, 'Tuning screen with a piano on the left. Dashed curves wander around flat orange notes'))}</div>`, 'In the first screen, the boxed phrases become the bottom row. In the second, each oval is the note, and the dashed line is where the singer’s pitch really went.'],
+    [F.mini.mix, drawn(F.routing()), 'Tracks join groups, and the groups join one stereo file. One control can then turn down all the drums, much like a parent object in a scene. This is a small example, and real sessions have many more tracks.'],
+    [thumb('master'), pinned(img('master', 750, 426, 'Two needle meters, a waveform and a level meter with colored bars')), 'The meters show how loud the song is and how close it comes to the limit. The wave is now a single shape, because the parts are fused.'],
+    [F.mini.release, drawn(F.release()), 'Money returns along the path that the credits describe. The songwriter’s share travels separately, through publishers and collecting societies.'],
+  ];
+  $('map').innerHTML = STAGES.map((s, i) => `<button><span class="pic" aria-hidden="true">${LOOK[i][0]}</span><b>${i + 1}. ${s[0]}</b><small>${s[1]}</small></button>`).join('');
   function showStage(i) {
     const [name, , input, out, who, what, view] = STAGES[i]; pressed($('map'), i);
-    $('map-detail').innerHTML = `<div class="two"><div><h3>${name}</h3><p>${what}</p></div><div><p><b>It starts from</b> ${input}.</p><p><b>It produces</b> ${out}.</p><p><b>It is done by</b> ${who}.</p></div></div><div class="view" style="margin:.4rem 0 0"><h4>In game development (Claude’s view)</h4><p>${view}</p></div>`;
+    $('map-detail').innerHTML = `<div class="stage"><figure>${LOOK[i][1]}<figcaption>${LOOK[i][2]}</figcaption></figure><div><h3>${i + 1}. ${name}</h3><p>${what}</p><p><b>It starts from</b> ${input}.</p><p><b>It produces</b> ${out}.</p><p><b>It is done by</b> ${who}.</p><div class="view" style="margin:0"><h4>In game development (Claude’s view)</h4><p>${view}</p></div></div></div>`;
   }
   $('map').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showStage([...$('map').children].indexOf(b)); });
   showStage(0);
@@ -96,22 +107,23 @@
   const late = v => v === 0 ? 'on time' : `${Math.abs(v)} ms ${v > 0 ? 'late' : 'early'}`, sharp = v => v === 0 ? 'in tune' : `${Math.abs(v)} cents ${v > 0 ? 'sharp' : 'flat'}`;
 
   function replay() { const b = $('p-studio'); if (now?.btn === b) play(b, studioSound, { head, restart: true }); }
+  const drawFreq = () => { $('freq-fig').innerHTML = F.frequencies(clean(), st.mixed); };
   function renderStudio() {
     if (now?.head) stop();
     pressed($('steps'), st.step); const s = STEPS[st.step], box = $('studio-ctl'); let c = '';
     if (st.step === 2) c += `<div class="fig" style="margin-top:1rem"><div class="comp" id="comp">${E.TAKES.map((t, i) => `<span>Take ${i + 1}</span>` + t.map((p, k) => `<button data-t="${i}" data-p="${k}" aria-pressed="${st.picks[k] === i}">Phrase ${k + 1}<br>${late(p.ms)}<br>${sharp(p.cents)}</button>`).join('')).join('')}</div></div>`;
     if (st.step === 3) c += `<label class="ctl" style="margin-top:1rem">Correction <input type="range" id="tune" min="0" max="100" step="5" value="${st.tune * 100}"><output id="tune-out">${Math.round(st.tune * 100)}%</output></label>`;
-    if (st.step === 4) c += `<div class="row gap" id="ab" role="group" aria-label="Version"><button aria-pressed="${!st.mixed}">Unmixed</button><button aria-pressed="${st.mixed}">Mixed</button></div>`;
+    if (st.step === 4) c += `<div class="row gap" id="ab" role="group" aria-label="Version"><button aria-pressed="${!st.mixed}">Unmixed</button><button aria-pressed="${st.mixed}">Mixed</button></div><figure><div class="fig" id="freq-fig"></div><figcaption>This shows which notes and tones each part fills, measured from the sound you hear. Brighter means stronger. Switch versions and watch the voice brighten while the keys give up their low end, which leaves that space to the bass and kick.</figcaption></figure>`;
     if (st.step === 5) c += `<div class="row gap" id="ab" role="group" aria-label="Version"><button aria-pressed="${!st.mastered}">Before mastering</button><button aria-pressed="${st.mastered}">After mastering</button></div>`;
     c += `<div class="row gap"><button class="play" id="p-studio">Play this step</button></div>`;
     if (st.step === 1 || st.step === 4) c += `<div class="row" id="mutes" role="group" aria-label="Parts that play"><span class="note">Parts that play:</span>${E.NAMES.map(k => `<button data-k="${k}" aria-pressed="${st.on[k] !== false}">${LABEL[k]}</button>`).join('')}</div>`;
-    box.innerHTML = c; drawStudio();
+    box.innerHTML = c; drawStudio(); if (st.step === 4) drawFreq();
     $('studio-text').innerHTML = `<h3>${st.step + 1}. ${s.t}</h3><h4>What to listen for</h4><p>${s.look}</p><h4>Why this step exists</h4><p>${s.why}</p><div class="view"><h4>In your terms (Claude’s view)</h4><p>${s.view}</p></div><div class="row"><button data-go="-1" ${st.step ? '' : 'disabled'}>Previous step</button><button data-go="1" ${st.step < 5 ? '' : 'disabled'}>Next step</button></div>`;
     $('p-studio').addEventListener('click', e => play(e.currentTarget, studioSound, { head }));
     $('comp')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.picks[b.dataset.p] = +b.dataset.t; $('comp').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', st.picks[x.dataset.p] === +x.dataset.t)); drawStudio(); replay(); });
     $('tune')?.addEventListener('input', e => { st.tune = e.target.value / 100; $('tune-out').textContent = `${e.target.value}%`; drawStudio(); });
     $('tune')?.addEventListener('change', replay);
-    $('ab')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = [...$('ab').children].indexOf(b); pressed($('ab'), i); if (st.step === 4) st.mixed = !!i; else st.mastered = !!i; replay(); });
+    $('ab')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = [...$('ab').children].indexOf(b); pressed($('ab'), i); if (st.step === 4) { st.mixed = !!i; drawFreq(); } else st.mastered = !!i; replay(); });
     $('mutes')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const on = st.on[b.dataset.k] === false; st.on[b.dataset.k] = on; b.setAttribute('aria-pressed', on); drawStudio(); replay(); });
   }
   $('steps').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.step = [...$('steps').children].indexOf(b); st.on = {}; renderStudio(); } });
@@ -157,8 +169,8 @@
     ['Keep a record of who made what', 'n', 'There is little to record beyond prompts.', 'n', 'You save sessions and drafts. Suno added a shareable “Liner Notes” record on 28 December 2026.'],
   ];
   $('routes').innerHTML = `<thead><tr><th>Step</th><th>The prompt is the release</th><th>Generate, then rebuild</th></tr></thead><tbody>${ROUTES.map(([n, a, at, b, bt]) => `<tr><th>${n}</th><td><span class="st ${R[a][0]}">${R[a][1]}</span>${at}</td><td><span class="st ${R[b][0]}">${R[b][1]}</span>${bt}</td></tr>`).join('')}</tbody>`;
-  const sdr = () => +$('sdr').value, setSdr = v => { if (v != null) $('sdr').value = v; $('sdr-out').textContent = `${sdr().toFixed(1)} dB`; };
-  $('sdr').addEventListener('input', () => { if ([$('p-sep'), $('p-back')].includes(now?.btn)) stop(); setSdr(); }); $('sdr-a').onclick = () => { stop(); setSdr(9.4); }; $('sdr-b').onclick = () => { stop(); setSdr(12.7); }; setSdr();
+  const sdr = () => +$('sdr').value, setSdr = v => { if (v != null) $('sdr').value = v; $('sdr-out').textContent = `${sdr().toFixed(1)} dB`; $('leak-fig').innerHTML = F.leak(clean(), sdr()); };
+  $('sdr').addEventListener('input', () => { if ([$('p-sep'), $('p-back')].includes(now?.btn)) stop(); setSdr(); }); $('sdr-a').onclick = () => { stop(); setSdr(9.4); }; $('sdr-b').onclick = () => { stop(); setSdr(12.7); }; $('routes-fig').innerHTML = F.routes(); $('control-fig').innerHTML = F.control();
   bind('p-sep', () => E.level(E.bleed(clean(), sdr()), MATCH)); bind('p-true', () => { const v = clean().voice; return E.level({ L: v, R: v }, MATCH); });
   bind('p-back', () => E.level(E.mix({ ...clean(), voice: E.bleed(clean(), sdr()).L }), MATCH));
 
@@ -194,16 +206,21 @@
     own: ['You need to own it and stop others from copying it', 'A prompt alone does not make you the author under United States guidance. Write, perform and arrange enough yourself, and keep the evidence.'],
   };
   const JOBS = [['Background study music', []], ['Podcast intro', []], ['Demo to explain an idea', []], ['Your own single', ['close', 'own']], ['Ad with a picky client', ['exact', 'own']], ['Film cue', ['exact', 'stems', 'own']], ['Ten-song album', ['close', 'match', 'own']]];
-  $('jobs').innerHTML = JOBS.map(j => `<button aria-pressed="false">${j[0]}</button>`).join('');
   $('needs').innerHTML = Object.entries(NEEDS).map(([k, v]) => `<label><input type="checkbox" value="${k}">${v[0]}</label>`).join('');
+  const SHORT = { close: 'Close listening', exact: 'Exact changes', match: 'Songs that match', stems: 'Separate parts', own: 'Ownership' };
+  function judge(needs) {
+    const has = k => needs.includes(k);
+    return !needs.length ? ['var(--green)', 'One prompt is a reasonable choice'] : has('exact') || has('stems') ? ['var(--red)', 'One prompt is the wrong starting point for the final version'] : has('own') || has('match') ? ['var(--red)', 'One prompt is not enough'] : ['var(--amber)', 'One prompt might work, with worse odds'];
+  }
+  $('jobs').innerHTML = `<thead><tr><th>Job</th>${Object.values(SHORT).map(v => `<th>${v}</th>`).join('')}<th>Verdict</th></tr></thead><tbody>${JOBS.map(([n, needs]) => { const [c, h] = judge(needs); return `<tr><th><button>${n}</button></th>${Object.keys(SHORT).map(k => `<td>${needs.includes(k) ? '<i class="dot"></i><span class="sr">Needed</span>' : '<span class="sr">Not needed</span>'}</td>`).join('')}<td style="color:${c}">${h}</td></tr>`; }).join('')}</tbody>`;
   const boxes = [...$('needs').querySelectorAll('input')];
   function verdict() {
     const on = boxes.filter(b => b.checked).map(b => b.value), has = k => on.includes(k);
-    const [c, h] = !on.length ? ['var(--green)', 'One prompt is a reasonable choice'] : has('exact') || has('stems') ? ['var(--red)', 'One prompt is the wrong starting point for the final version'] : has('own') || has('match') ? ['var(--red)', 'One prompt is not enough'] : ['var(--amber)', 'One prompt might work, with worse odds'];
+    const [c, h] = judge(on);
     $('verdict').style.setProperty('--c', c);
     $('verdict').innerHTML = `<h3>${h}</h3>${on.length ? `<ul>${on.map(k => `<li>${NEEDS[k][1]}</li>`).join('')}</ul>${has('exact') || has('stems') || has('match') ? '<p>A generated song can still be useful as the sketch that you rebuild from.</p>' : ''}` : '<p>Nobody needs to edit it, own it exclusively or listen closely. Generate several versions and keep the best one. Check that your plan allows the use you have in mind.</p>'}`;
   }
-  $('jobs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = [...$('jobs').children].indexOf(b); pressed($('jobs'), i); boxes.forEach(x => { x.checked = JOBS[i][1].includes(x.value); }); verdict(); });
+  $('jobs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = [...$('jobs').querySelectorAll('button')].indexOf(b); pressed($('jobs'), i); boxes.forEach(x => { x.checked = JOBS[i][1].includes(x.value); }); verdict(); });
   $('needs').addEventListener('change', () => { pressed($('jobs'), -1); verdict(); });
   pressed($('jobs'), 0); verdict();
 
@@ -227,5 +244,5 @@
   const links = [...document.querySelectorAll('nav a')], secs = links.map(l => document.querySelector(l.getAttribute('href')));
   const spy = () => { const i = secs.findLastIndex(s => s.getBoundingClientRect().top < innerHeight * .4); links.forEach((l, k) => { l.classList.toggle('on', k === i); k === i ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current'); }); };
   addEventListener('scroll', spy, { passive: true }); spy();
-  setTimeout(loud, 30);
+  setTimeout(() => { loud(); $('thesis-fig').innerHTML = F.thesis(clean()); $('hold-fig').innerHTML = F.holding(clean()); setSdr(); }, 30);
 })();
